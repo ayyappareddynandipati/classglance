@@ -18,14 +18,7 @@ import {
 import { Check as CheckIcon, Close as CloseIcon } from '@mui/icons-material';
 
 /** Session completion modal with clickable Present/Absent lists and 1-click attendance toggles. */
-const SessionSummaryDialog = ({
-    open,
-    onClose,
-    sessionSummary,
-    summaryFilter,
-    setSummaryFilter,
-    onUpdateStatus,
-}) => {
+const SessionSummaryDialog = ({ open, onClose, sessionSummary, summaryFilter, setSummaryFilter, onUpdateStatus }) => {
     const [savingKey, setSavingKey] = useState(null);
 
     const presentList = sessionSummary?.present_students || [];
@@ -178,10 +171,12 @@ const SessionSummaryDialog = ({
                                 <TableBody>
                                     {activeList.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={3} align="center" sx={{ py: 2, color: 'text.secondary' }}>
-                                                {isPresentView
-                                                    ? 'No students marked present.'
-                                                    : 'No absent students.'}
+                                            <TableCell
+                                                colSpan={3}
+                                                align="center"
+                                                sx={{ py: 2, color: 'text.secondary' }}
+                                            >
+                                                {isPresentView ? 'No students marked present.' : 'No absent students.'}
                                             </TableCell>
                                         </TableRow>
                                     ) : (

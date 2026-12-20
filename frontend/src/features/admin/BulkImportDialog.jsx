@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-    Alert,
-    Box,
-    Button,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
-    Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { downloadCsvText } from '../../utils/csvDownload';
 
 /** Reusable bulk CSV/Excel upload dialog for Students, Sections, Faculty, and Timetable. */
@@ -33,7 +24,15 @@ const BulkImportDialog = ({
         <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
                 <Alert severity="info">{description}</Alert>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                <Box
+                    sx={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 1,
+                    }}
+                >
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                         {sampleCsvContent && (
                             <Button

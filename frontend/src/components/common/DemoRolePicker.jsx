@@ -101,6 +101,15 @@ const DemoRolePicker = ({ variant = 'light' }) => {
             >
                 Read-only preview with sample data — explore every dashboard without creating an account.
             </Typography>
+            {launching && (
+                <Typography
+                    role="status"
+                    variant="caption"
+                    sx={{ display: 'block', mt: 0.75, color: isDark ? '#a1a1aa' : 'text.secondary' }}
+                >
+                    Starting the demo… Waking up the free server can take up to a minute.
+                </Typography>
+            )}
             {error && (
                 <Typography role="alert" variant="caption" sx={{ display: 'block', mt: 0.75, color: 'error.main' }}>
                     {error}

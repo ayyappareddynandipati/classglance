@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { READ_ONLY_DEMO_EVENT } from '../utils/demoData';
 import {
+    clearAllAuthStorage,
     clearStoredActiveRole,
     getRoleFromPath,
     getStoredActiveRole,
@@ -76,6 +77,15 @@ api.interceptors.response.use(
             window.dispatchEvent(new CustomEvent(READ_ONLY_DEMO_EVENT));
         }
         if (error?.response?.status === 401) {
+            const activeSession = getStoredSessions()[resolveRoleContext()];
+            if (activeSession?.readOnly) {
+                // A demo login the server no longer accepts: drop all demo sessions and start over from home.
+                clearAllAuthStorage();
+                if (window.location.pathname !== '/') {
+                    window.location.href = '/';
+                }
+                return Promise.reject(error);
+            }
             removeSessionForRole(resolveRoleContext());
             if (window.location.pathname !== '/login') {
                 window.location.href = '/login';

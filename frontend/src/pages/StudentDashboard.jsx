@@ -91,9 +91,8 @@ const StudentDashboard = () => {
                 : data.length;
             const attended = hasSummary
                 ? summaryData.reduce((acc, row) => acc + (row.attended_count || 0), 0)
-                : data.filter(
-                      (log) => log.status === 'Present' || log.status === 'Late' || log.status === 'Excused',
-                  ).length;
+                : data.filter((log) => log.status === 'Present' || log.status === 'Late' || log.status === 'Excused')
+                      .length;
             const percentage = total > 0 ? (attended / total) * 100 : 0;
 
             setStats({

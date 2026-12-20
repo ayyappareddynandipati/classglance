@@ -164,14 +164,14 @@ On the test photos the new pipeline found 61 faces (the old DeepFace version fou
 ## Testing
 
 ```bash
-# Backend: 86 pytest tests (auth, roles, users, sections, students, attendance, timetable, audit, enhancements, live demo, matching, real face models)
+# Backend: 90 pytest tests (auth, roles, users, sections, students, attendance, timetable, audit, enhancements, live demo, matching, real face models)
 cd backend
 pip install -r requirements-test.txt
 ruff check .
 pytest -q
 python scripts/evaluate_faces.py      # accuracy check on the photos in test/
 
-# Frontend: 37 Vitest + React Testing Library tests (5 files: Login, PrivateRoute, sessionManager, AuthContext demo flow, Enhancements)
+# Frontend: 39 Vitest + React Testing Library tests (6 files: Login, PrivateRoute, sessionManager, AuthContext demo flow, demo hosting, Enhancements)
 cd frontend
 npm run lint
 npm test
@@ -187,9 +187,11 @@ Backend tests use an in-memory SQLite database. Most stub the face service, and 
 | Backend | **Render** free web service | 512 MB RAM; this backend peaks at about 250 MB. Sleeps after 15 min idle, and the first request then takes about a minute |
 | Database | **Neon** free Postgres | 1 GB storage; data survives backend restarts |
 
-**1. Database: Neon**
+**1. Database: Neon (recommended) or Supabase**
 1. Sign up at [neon.com](https://neon.com) and create a project (pick the region closest to your Render region).
 2. Copy the **connection string** (`postgresql://...neon.tech/neondb?sslmode=require`).
+
+Using Supabase instead? In **Connect**, copy the **Session pooler** string (`postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`). Don't use the "Direct connection": it is IPv6-only and Render can't reach it.
 
 **2. Backend: Render**
 1. On [render.com](https://render.com), choose **New → Blueprint** and connect this repo. Render reads [`render.yaml`](render.yaml).
@@ -206,13 +208,22 @@ To set it up by hand instead: **New → Web Service**, Root Directory `backend`,
 
 > Before a demo, open the backend URL once so Render wakes it up.
 
-**4. Live demo (optional)**
+**4. Live demo**
 
 The **Try the live demo** buttons sign visitors in to three real, read-only demo accounts (Admin, Faculty, Student). The backend refuses every change they try. Demo Faculty can press **Try on sample class photo** to run the real YuNet + SFace models on an AI-generated class photo: names and boxes appear, and nothing is saved.
 
-1. Use a **separate** Render service and Neon database just for the demo. Never turn the demo on where real student data lives: the demo admin can read everything in its database.
-2. On that service set `DEMO_MODE=true` and a long random `DEMO_REFRESH_KEY`. The build command then creates the demo data (`python -m app.demo.seed`).
-3. Keep the dates fresh: schedule a daily `POST https://<demo-service>.onrender.com/demo/refresh` with header `X-Demo-Key: <your key>` (for example on cron-job.org). It rebuilds the demo class and four weeks of attendance ending yesterday.
+1. On the Render service set `DEMO_MODE=true` and `DEMO_REFRESH_KEY` to a long random value (`python -c "import secrets; print(secrets.token_urlsafe(32))"`), then **Manual Deploy → Deploy latest commit**. The build creates the demo data (`python -m app.demo.seed`).
+   Only turn the demo on for a deployment without real student data: the demo admin can read everything in the database. Your own `admin` login keeps working alongside the demo.
+2. On [cron-job.org](https://cron-job.org) (free), create two jobs:
+   - **Daily refresh** — `POST https://<your-service>.onrender.com/demo/refresh`, once a day (e.g. 00:05 Asia/Kolkata), with request header `X-Demo-Key: <your DEMO_REFRESH_KEY>`. It rebuilds the demo class with four weeks of attendance ending yesterday.
+   - **Keep awake** — `GET https://<your-service>.onrender.com/` every 10 minutes, so visitors don't wait a minute for the free server to wake. One always-on service fits in Render's 750 free hours a month.
+
+**5. Check it (2 minutes)**
+1. `https://<your-service>.onrender.com/docs` opens.
+2. On the Vercel site, click **Try the live demo → Admin**, then switch to **Faculty** and **Student** from the banner; each shows data.
+3. As Faculty, press **Try on sample class photo**: five names appear.
+4. Try any change (for example, add a section): you see the read-only message.
+5. In cron-job.org, run the refresh job once by hand: it should report status 200.
 
 The five demo students are enrolled from the same AI photo the sample button uses, so their confidence scores look higher than in a real classroom.
 

@@ -101,7 +101,10 @@ const BULK_IMPORT_META = {
 };
 
 const buildSectionDisplayName = (year, branch, sectionCode) =>
-    [year, branch, sectionCode].map((part) => (part || '').trim()).filter(Boolean).join(' - ');
+    [year, branch, sectionCode]
+        .map((part) => (part || '').trim())
+        .filter(Boolean)
+        .join(' - ');
 
 const AdminDashboard = () => {
     const [tabValue, setTabValue] = useState(0);
@@ -229,8 +232,7 @@ const AdminDashboard = () => {
         const filtered = students.filter((student) => {
             const matchesSearch =
                 student.name.toLowerCase().includes(q) || student.roll_number.toLowerCase().includes(q);
-            const matchesSection =
-                !studentSectionFilter || Number(student.section_id) === Number(studentSectionFilter);
+            const matchesSection = !studentSectionFilter || Number(student.section_id) === Number(studentSectionFilter);
             const isEnrolled = (student.embeddings?.length || 0) > 0;
             const matchesStatus =
                 !studentStatusFilter ||
@@ -259,8 +261,7 @@ const AdminDashboard = () => {
     useEffect(() => {
         const q = facultySearchQuery.toLowerCase();
         const filtered = faculty.filter((f) => {
-            const matchesSearch =
-                f.username.toLowerCase().includes(q) || (f.full_name || '').toLowerCase().includes(q);
+            const matchesSearch = f.username.toLowerCase().includes(q) || (f.full_name || '').toLowerCase().includes(q);
             const matchesSection =
                 !facultySectionFilter ||
                 (facultySectionFilter === 'all_access'
@@ -1528,11 +1529,10 @@ const AdminDashboard = () => {
                         </>
                     ) : bulkImportTarget === 'faculty' ? (
                         <>
-                            Upload a <code>.csv</code> or <code>.xlsx</code> file with column{' '}
-                            <strong>username</strong>, plus optional <strong>full_name</strong>,{' '}
-                            <strong>password</strong>, <strong>email</strong>, and comma-separated{' '}
-                            <strong>sections</strong> (blank = All Sections). If password is empty, the default below or
-                            an auto-generated password is used.
+                            Upload a <code>.csv</code> or <code>.xlsx</code> file with column <strong>username</strong>,
+                            plus optional <strong>full_name</strong>, <strong>password</strong>, <strong>email</strong>,
+                            and comma-separated <strong>sections</strong> (blank = All Sections). If password is empty,
+                            the default below or an auto-generated password is used.
                         </>
                     ) : bulkImportTarget === 'timetable' ? (
                         <>

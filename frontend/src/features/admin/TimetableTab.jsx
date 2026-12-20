@@ -49,9 +49,7 @@ const TimetableTab = ({
             const matchesDay = !dayFilter || slot.day_of_week === dayFilter;
             const matchesFaculty =
                 !facultyFilter ||
-                (facultyFilter === 'any'
-                    ? !slot.faculty_id
-                    : Number(slot.faculty_id) === Number(facultyFilter));
+                (facultyFilter === 'any' ? !slot.faculty_id : Number(slot.faculty_id) === Number(facultyFilter));
             return matchesSearch && matchesSection && matchesDay && matchesFaculty;
         });
     }, [timetableSlots, searchQuery, sectionFilter, dayFilter, facultyFilter]);

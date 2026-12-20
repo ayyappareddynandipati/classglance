@@ -44,9 +44,7 @@ const AnalyticsView = ({
         const q = searchQuery.trim().toLowerCase();
         return rows.filter((row) => {
             const matchesSearch =
-                !q ||
-                (row.name || '').toLowerCase().includes(q) ||
-                (row.roll_number || '').toLowerCase().includes(q);
+                !q || (row.name || '').toLowerCase().includes(q) || (row.roll_number || '').toLowerCase().includes(q);
             const matchesStatus =
                 !statusFilter ||
                 (statusFilter === 'below' && row.below_threshold) ||

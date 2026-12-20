@@ -23,13 +23,21 @@ def get_database_url() -> str:
     return url
 
 
-SQLALCHEMY_DATABASE_URL = get_database_url()
+def engine_options(url: str) -> dict:
+    """create_engine options for SQLite locally or hosted Postgres (Neon, or Supabase's pooler)."""
+    if url.startswith("sqlite"):
+        return {"connect_args": {"check_same_thread": False}}
+    return {
+        # pool_pre_ping reconnects after Neon's free tier suspends an idle database.
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        # No server-side prepared statements: they break behind PgBouncer-style poolers (Supabase).
+        "connect_args": {"prepare_threshold": None},
+    }
 
-if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
-    engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
-else:
-    # pool_pre_ping reconnects after Neon's free tier suspends an idle database.
-    engine = create_engine(SQLALCHEMY_DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
+
+SQLALCHEMY_DATABASE_URL = get_database_url()
+engine = create_engine(SQLALCHEMY_DATABASE_URL, **engine_options(SQLALCHEMY_DATABASE_URL))
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

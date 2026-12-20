@@ -17,6 +17,8 @@ class Settings(BaseConfig):
     # Live demo: read-only demo accounts and seeded data. Only on a demo-only deployment.
     DEMO_MODE: bool = (os.getenv("DEMO_MODE") or "").strip().lower() == "true"
     DEMO_REFRESH_KEY: str | None = os.getenv("DEMO_REFRESH_KEY") or None
+    # Demo visitors stay signed in for a day instead of being dropped after ACCESS_TOKEN_EXPIRE_MINUTES.
+    DEMO_TOKEN_EXPIRE_MINUTES: int = 24 * 60
 
     # Simple way to get settings
     class Config:

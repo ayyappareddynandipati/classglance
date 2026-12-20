@@ -772,9 +772,7 @@ const FacultyDashboard = () => {
     const attendedLogs = logs.filter(
         (log) => log.status === 'Present' || log.status === 'Late' || log.status === 'Excused',
     );
-    const detectedStudentsList = Array.from(
-        new Map(attendedLogs.map((log) => [log.student_id, log])).values(),
-    );
+    const detectedStudentsList = Array.from(new Map(attendedLogs.map((log) => [log.student_id, log])).values());
     const uniqueStudents = detectedStudentsList.length;
     const totalLogsCount = logs.length;
     const sidePanelLogs = sidePanelView === 'detected' ? detectedStudentsList : logs;
@@ -896,9 +894,7 @@ const FacultyDashboard = () => {
                                 tabIndex={0}
                                 aria-pressed={sidePanelView === 'total'}
                                 aria-label="View Total Logs list"
-                                onClick={() =>
-                                    setSidePanelView((prev) => (prev === 'total' ? 'attendance' : 'total'))
-                                }
+                                onClick={() => setSidePanelView((prev) => (prev === 'total' ? 'attendance' : 'total'))}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
@@ -1009,7 +1005,11 @@ const FacultyDashboard = () => {
                                                 const nextId = e.target.value;
                                                 setSelectedSection(nextId);
                                                 setSubject(
-                                                    pickDefaultSubjectForSection(nextId, timetableSlots, user?.username),
+                                                    pickDefaultSubjectForSection(
+                                                        nextId,
+                                                        timetableSlots,
+                                                        user?.username,
+                                                    ),
                                                 );
                                             }}
                                             disabled={isSessionActive}
@@ -1299,7 +1299,9 @@ const FacultyDashboard = () => {
                                         <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
                                             Preview only — nothing was saved
                                         </Typography>
-                                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+                                        <Box
+                                            sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}
+                                        >
                                             {demoPreviewFaces.length === 0 && (
                                                 <Typography variant="body2" color="text.secondary">
                                                     No faces found in this photo.
@@ -1351,7 +1353,11 @@ const FacultyDashboard = () => {
                                             </Button>
                                         )}
                                         {logs.length > 0 && (
-                                            <IconButton size="small" onClick={handleOpenMenu} aria-label="Export options">
+                                            <IconButton
+                                                size="small"
+                                                onClick={handleOpenMenu}
+                                                aria-label="Export options"
+                                            >
                                                 <MoreVert fontSize="small" />
                                             </IconButton>
                                         )}
@@ -1369,43 +1375,45 @@ const FacultyDashboard = () => {
                                     </MenuItem>
                                 </Menu>
 
-                                {sidePanelView === 'attendance' && isSessionActive && currentSectionStudents.length > 0 && (
-                                    <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-                                        <FormControl size="small" sx={{ flex: 1, minWidth: 140 }}>
-                                            <InputLabel>Manual Mark</InputLabel>
-                                            <Select
-                                                value={manualStudentId}
-                                                label="Manual Mark"
-                                                onChange={(e) => setManualStudentId(e.target.value)}
+                                {sidePanelView === 'attendance' &&
+                                    isSessionActive &&
+                                    currentSectionStudents.length > 0 && (
+                                        <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+                                            <FormControl size="small" sx={{ flex: 1, minWidth: 140 }}>
+                                                <InputLabel>Manual Mark</InputLabel>
+                                                <Select
+                                                    value={manualStudentId}
+                                                    label="Manual Mark"
+                                                    onChange={(e) => setManualStudentId(e.target.value)}
+                                                >
+                                                    {currentSectionStudents.map((stu) => (
+                                                        <MenuItem key={stu.id} value={stu.id}>
+                                                            {stu.name} ({stu.roll_number})
+                                                        </MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
+                                            <FormControl size="small" sx={{ minWidth: 100 }}>
+                                                <InputLabel>Status</InputLabel>
+                                                <Select
+                                                    value={manualStatus}
+                                                    label="Status"
+                                                    onChange={(e) => setManualStatus(e.target.value)}
+                                                >
+                                                    <MenuItem value="Present">Present</MenuItem>
+                                                    <MenuItem value="Absent">Absent</MenuItem>
+                                                </Select>
+                                            </FormControl>
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                onClick={() => handleManualMark()}
+                                                disabled={!manualStudentId}
                                             >
-                                                {currentSectionStudents.map((stu) => (
-                                                    <MenuItem key={stu.id} value={stu.id}>
-                                                        {stu.name} ({stu.roll_number})
-                                                    </MenuItem>
-                                                ))}
-                                            </Select>
-                                        </FormControl>
-                                        <FormControl size="small" sx={{ minWidth: 100 }}>
-                                            <InputLabel>Status</InputLabel>
-                                            <Select
-                                                value={manualStatus}
-                                                label="Status"
-                                                onChange={(e) => setManualStatus(e.target.value)}
-                                            >
-                                                <MenuItem value="Present">Present</MenuItem>
-                                                <MenuItem value="Absent">Absent</MenuItem>
-                                            </Select>
-                                        </FormControl>
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            onClick={() => handleManualMark()}
-                                            disabled={!manualStudentId}
-                                        >
-                                            Save
-                                        </Button>
-                                    </Box>
-                                )}
+                                                Save
+                                            </Button>
+                                        </Box>
+                                    )}
 
                                 {sidePanelLogs.length === 0 ? (
                                     <EmptyState

@@ -76,7 +76,7 @@ def demo_login(db: Session = Depends(get_db)):
     users = db.query(User).filter(User.is_demo == 1, User.username.in_(DEMO_USERNAMES)).all()
     if len(users) != len(DEMO_USERNAMES):
         raise HTTPException(status_code=503, detail="Demo data is not set up yet")
-    expires = timedelta(minutes=config.settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    expires = timedelta(minutes=config.settings.DEMO_TOKEN_EXPIRE_MINUTES)
     sessions = {
         user.role: {
             "access_token": security.create_access_token(

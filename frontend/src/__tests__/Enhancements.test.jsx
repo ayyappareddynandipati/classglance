@@ -540,7 +540,9 @@ describe('Enhanced Dashboards', () => {
         });
         api.get.mockImplementation((url) => {
             if (url === '/sections/') {
-                return Promise.resolve({ data: [{ id: 7, name: 'Demo - 3rd Year - CSE - A', academic_year: '3rd Year' }] });
+                return Promise.resolve({
+                    data: [{ id: 7, name: 'Demo - 3rd Year - CSE - A', academic_year: '3rd Year' }],
+                });
             }
             return Promise.resolve({ data: [] });
         });
@@ -548,12 +550,20 @@ describe('Enhanced Dashboards', () => {
             data: {
                 preview: true,
                 faces: [
-                    { bbox: [0, 0, 10, 10], status: 'Identified', name: 'Aarav Sharma', roll_number: 'DEMO001', confidence: 0.91 },
+                    {
+                        bbox: [0, 0, 10, 10],
+                        status: 'Identified',
+                        name: 'Aarav Sharma',
+                        roll_number: 'DEMO001',
+                        confidence: 0.91,
+                    },
                     { bbox: [20, 0, 10, 10], status: 'Unknown', name: 'Unknown', roll_number: null, confidence: 0.1 },
                 ],
             },
         });
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['x'], { type: 'image/jpeg' })) });
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['x'], { type: 'image/jpeg' })) });
         vi.stubGlobal('fetch', fetchMock);
         onTestFinished(() => vi.unstubAllGlobals());
 
@@ -578,7 +588,9 @@ describe('Enhanced Dashboards', () => {
     it('FacultyDashboard hides the sample photo button for real faculty', async () => {
         useAuth.mockReturnValue({ user: { username: 'prof', role: 'faculty' }, logoutAll: vi.fn() });
         api.get.mockImplementation((url) =>
-            Promise.resolve({ data: url === '/sections/' ? [{ id: 1, name: 'CSE-A', academic_year: '2026-2027' }] : [] }),
+            Promise.resolve({
+                data: url === '/sections/' ? [{ id: 1, name: 'CSE-A', academic_year: '2026-2027' }] : [],
+            }),
         );
 
         render(
@@ -734,8 +746,20 @@ describe('Enhanced Dashboards', () => {
             if (url === '/sections/') {
                 return Promise.resolve({
                     data: [
-                        { id: 1, name: '3rd Year - CSE - A', academic_year: '3rd Year', branch: 'CSE', section_code: 'A' },
-                        { id: 2, name: '2nd Year - ECE - B', academic_year: '2nd Year', branch: 'ECE', section_code: 'B' },
+                        {
+                            id: 1,
+                            name: '3rd Year - CSE - A',
+                            academic_year: '3rd Year',
+                            branch: 'CSE',
+                            section_code: 'A',
+                        },
+                        {
+                            id: 2,
+                            name: '2nd Year - ECE - B',
+                            academic_year: '2nd Year',
+                            branch: 'ECE',
+                            section_code: 'B',
+                        },
                     ],
                 });
             }

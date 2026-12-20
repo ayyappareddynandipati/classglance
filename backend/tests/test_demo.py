@@ -217,3 +217,13 @@ def test_preview_downscales_large_photos(client, db, demo_on, seeded, monkeypatc
     big = cv2.imencode(".jpg", np.zeros((3000, 4000, 3), dtype=np.uint8))[1].tobytes()
     assert _preview(client, demo_headers("demo_faculty", "faculty"), data=big).status_code == 200
     assert max(seen[0][:2]) == 2560
+
+
+def test_demo_login_token_lasts_a_day(client, db, demo_on, seeded):
+    import time
+
+    from jose import jwt
+
+    token = client.post("/auth/demo-login").json()["sessions"]["admin"]["access_token"]
+    claims = jwt.decode(token, config.settings.SECRET_KEY, algorithms=[config.settings.ALGORITHM])
+    assert claims["exp"] - time.time() > 23 * 3600

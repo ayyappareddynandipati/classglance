@@ -185,10 +185,16 @@ const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters, fetchAuditLogs 
                                     {entry.actor_username}
                                 </TableCell>
                                 <TableCell>
-                                    <Chip label={ACTION_LABELS[entry.action] || entry.action} size="small" variant="outlined" />
+                                    <Chip
+                                        label={ACTION_LABELS[entry.action] || entry.action}
+                                        size="small"
+                                        variant="outlined"
+                                    />
                                 </TableCell>
                                 <TableCell>{entry.target}</TableCell>
-                                <TableCell sx={{ color: 'text.secondary' }}>{formatAuditDetails(entry.details)}</TableCell>
+                                <TableCell sx={{ color: 'text.secondary' }}>
+                                    {formatAuditDetails(entry.details)}
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
