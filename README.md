@@ -2,7 +2,7 @@
 
 Marks a whole classroom's attendance from one webcam frame by recognising multiple faces at once, with dashboards for Admin, Faculty and Students.
 
-[![CI](https://github.com/ayyappareddynandipati/smartattend/actions/workflows/ci.yml/badge.svg)](https://github.com/ayyappareddynandipati/smartattend/actions/workflows/ci.yml)
+[![CI](https://github.com/ayyappareddynandipati/classglance/actions/workflows/ci.yml/badge.svg)](https://github.com/ayyappareddynandipati/classglance/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
@@ -34,7 +34,7 @@ Marks a whole classroom's attendance from one webcam frame by recognising multip
 - **Public Landing & 1-Click Read-Only Live Demo:** Unauthenticated visitors see a public product landing page (`/`) and can launch an instant read-only live preview as **Admin**, **Faculty**, or **Student** (client-side in-memory demo adapter with role switcher, demo banner, and blocked writes).
 - **Multi-face recognition:** OpenCV's YuNet finds every face and SFace turns each one into a 128-number embedding. Faces are matched to students by cosine similarity, one student per face, in about 0.1–0.4 s per class photo on a CPU. See [How it works](docs/HOW_IT_WORKS.md).
 - **Safe matching:** faces under 48 px need a stricter score and show *"Too far - move closer"* instead of risking a wrong student being marked present.
-- **Bulk Onboarding & Templates:** Bulk CSV/Excel imports with downloadable `.xlsx` templates for **Students**, **Sections** (`Year - Branch - Section`), **Faculty**, and **Timetable**, plus bulk face ZIP enrolment (`samples/` contains ready-to-test files).
+- **Bulk Onboarding & Templates:** Bulk CSV/Excel imports with downloadable `.xlsx` templates for **Students**, **Sections** (`Year - Branch - Section`), **Faculty**, and **Timetable**, plus bulk face ZIP enrolment (`samples/` has a quick-start set with faces, a 106-student `full-class/` set and `invalid/` files for error testing).
 - **Role-based access & Filters:** JWT multi-role sessions; Admin, Faculty and Student dashboards with filters across Students, Sections, Faculty, Timetable, Analytics, Audit Logs, Past Sessions, Leave/Correction Requests, and Student logs.
 - **Attendance sessions & Quick Overrides:** Subject-linked sessions with Present/Absent views, 1-click attendance status toggles, and automatic Excel/CSV exports.
 - **E-mail notifications:** students are e-mailed when marked present, and absent students when a session is completed (SMTP, optional).
@@ -90,7 +90,9 @@ Interactive docs are at `/docs` when the backend is running.
 |---|---|---|---|
 | POST | `/auth/token` | Public | Log in (form data) and get a JWT |
 | POST | `/auth/demo-login` | Public, demo only | Sessions for the three read-only demo accounts (404 unless `DEMO_MODE=true`) |
-| POST | `/demo/refresh` | `X-Demo-Key` header | Rebuild the demo data around today (404 unless `DEMO_REFRESH_KEY` is set) |
+| POST | `/demo/refresh` | `Authorization: Bearer <CRON_SECRET>` (or the older `X-Demo-Key` header) | Rebuild the demo data around today (404 unless `CRON_SECRET` or `DEMO_REFRESH_KEY` is set) |
+| GET | `/health` | Public | Liveness for Render and keep-alive pings; no database query |
+| GET | `/health/db` | Public | Runs `SELECT 1`; 503 if the database is unreachable |
 | POST | `/auth/forgot-password`, `/auth/reset-password` | Public | Request e-mail OTP & reset forgotten password |
 | POST | `/users/`, `/users/bulk-import`, `/users/bulk-template` | Admin | Create faculty users, bulk CSV/XLSX import, download template |
 | GET, PUT, DELETE | `/users/` | Admin | List users, update sections/details, delete user |
@@ -108,11 +110,11 @@ Interactive docs are at `/docs` when the backend is running.
 
 ## Getting Started
 
-**Prerequisites:** Python 3.11, Node.js 20+, Git
+**Prerequisites:** Python 3.11 (see `backend/.python-version`), Node.js 22 (see `frontend/.nvmrc`), Git
 
 ```bash
-git clone https://github.com/ayyappareddynandipati/smartattend.git
-cd smartattend
+git clone https://github.com/ayyappareddynandipati/classglance.git
+cd classglance
 ```
 
 **1. Backend**
@@ -212,11 +214,11 @@ To set it up by hand instead: **New → Web Service**, Root Directory `backend`,
 
 The **Try the live demo** buttons sign visitors in to three real, read-only demo accounts (Admin, Faculty, Student). The backend refuses every change they try. Demo Faculty can press **Try on sample class photo** to run the real YuNet + SFace models on an AI-generated class photo: names and boxes appear, and nothing is saved.
 
-1. On the Render service set `DEMO_MODE=true` and `DEMO_REFRESH_KEY` to a long random value (`python -c "import secrets; print(secrets.token_urlsafe(32))"`), then **Manual Deploy → Deploy latest commit**. The build creates the demo data (`python -m app.demo.seed`).
+1. On the Render service set `DEMO_MODE=true`. `CRON_SECRET` is generated by the Blueprint (or set it to a long random value: `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Then **Manual Deploy → Deploy latest commit**. The build creates the demo data (`python -m app.demo.seed`).
    Only turn the demo on for a deployment without real student data: the demo admin can read everything in the database. Your own `admin` login keeps working alongside the demo.
 2. On [cron-job.org](https://cron-job.org) (free), create two jobs:
-   - **Daily refresh** — `POST https://<your-service>.onrender.com/demo/refresh`, once a day (e.g. 00:05 Asia/Kolkata), with request header `X-Demo-Key: <your DEMO_REFRESH_KEY>`. It rebuilds the demo class with four weeks of attendance ending yesterday.
-   - **Keep awake** — `GET https://<your-service>.onrender.com/` every 10 minutes, so visitors don't wait a minute for the free server to wake. One always-on service fits in Render's 750 free hours a month.
+   - **Daily refresh** — `POST https://<your-service>.onrender.com/demo/refresh`, once a day (e.g. 00:05 Asia/Kolkata), with request header `Authorization: Bearer <your CRON_SECRET>`. It rebuilds the demo class with four weeks of attendance ending yesterday.
+   - **Keep awake** — `GET https://<your-service>.onrender.com/health` every 10 minutes (it skips the database, so a free Neon database can still sleep), so visitors don't wait a minute for the free server to wake. One always-on service fits in Render's 750 free hours a month.
 
 **5. Check it (2 minutes)**
 1. `https://<your-service>.onrender.com/docs` opens.
@@ -230,7 +232,7 @@ The five demo students are enrolled from the same AI photo the sample button use
 ## Folder Structure
 
 ```
-smartattend/
+classglance/
 ├── .github/workflows/ci.yml   # Lint, test and build on push / PR
 ├── backend/
 │   ├── app/
@@ -266,7 +268,7 @@ smartattend/
 ├── docs/
 │   ├── HOW_IT_WORKS.md        # Pipeline, matching rules, accuracy results
 │   └── PROJECT_MEMORY.md      # Concise feature & file map for fast session onboarding
-├── samples/                   # Sample CSV, XLSX templates & faces.zip
+├── samples/                   # Quick-start + full-class (106 students) import files, faces.zip, invalid/ test files
 ├── render.yaml                # Render Blueprint for the backend
 ├── test/                      # Sample group photos for the accuracy check
 ├── PRD                        # Product requirements document

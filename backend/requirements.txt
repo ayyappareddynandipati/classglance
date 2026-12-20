@@ -1,15 +1,17 @@
 # Runtime dependencies. Face recognition uses OpenCV's built-in YuNet + SFace models
 # (app/ml_models/*.onnx), so no TensorFlow is needed and the app fits in 512 MB RAM.
-fastapi
-uvicorn
-sqlalchemy
-alembic
-psycopg[binary]
-python-multipart
-python-jose[cryptography]
-passlib[bcrypt]
-opencv-python-headless>=4.10
-numpy
-pandas
-openpyxl
-python-dotenv
+# Exact versions tested on Python 3.11.9 (Render) and 3.14 (local); update together and re-run the tests.
+# numpy 2.4.x is the newest line that still supports Python 3.11.
+fastapi==0.168.3
+uvicorn==0.58.0
+sqlalchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.10
+python-multipart==0.0.37
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.9.6
+opencv-python-headless==5.1.0.95
+numpy==2.4.6
+pandas==3.1.2
+openpyxl==3.1.5
+python-dotenv==1.2.4

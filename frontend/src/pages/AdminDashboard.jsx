@@ -65,6 +65,7 @@ import AuditLogTab from '../features/admin/AuditLogTab';
 import BulkImportDialog from '../features/admin/BulkImportDialog';
 import { downloadCsvText } from '../utils/csvDownload';
 import { getLast30DaysRange } from '../utils/dateRange';
+import usePageTitle from '../hooks/usePageTitle';
 
 const BULK_IMPORT_META = {
     students: {
@@ -107,6 +108,7 @@ const buildSectionDisplayName = (year, branch, sectionCode) =>
         .join(' - ');
 
 const AdminDashboard = () => {
+    usePageTitle('Admin dashboard');
     const [tabValue, setTabValue] = useState(0);
     const [loading, setLoading] = useState(true);
 
@@ -947,8 +949,11 @@ const AdminDashboard = () => {
                                     }}
                                 />
                                 <FormControl size="small" sx={{ minWidth: 180 }}>
-                                    <InputLabel shrink>Section</InputLabel>
+                                    <InputLabel id="admin-section-label" shrink>
+                                        Section
+                                    </InputLabel>
                                     <Select
+                                        labelId="admin-section-label"
                                         displayEmpty
                                         notched
                                         value={studentSectionFilter}
@@ -964,8 +969,11 @@ const AdminDashboard = () => {
                                     </Select>
                                 </FormControl>
                                 <FormControl size="small" sx={{ minWidth: 150 }}>
-                                    <InputLabel shrink>Face Status</InputLabel>
+                                    <InputLabel id="admin-face-status-label" shrink>
+                                        Face Status
+                                    </InputLabel>
                                     <Select
+                                        labelId="admin-face-status-label"
                                         displayEmpty
                                         notched
                                         value={studentStatusFilter}
@@ -1132,8 +1140,11 @@ const AdminDashboard = () => {
                                     }}
                                 />
                                 <FormControl size="small" sx={{ minWidth: 140 }}>
-                                    <InputLabel shrink>Year</InputLabel>
+                                    <InputLabel id="admin-year-label" shrink>
+                                        Year
+                                    </InputLabel>
                                     <Select
+                                        labelId="admin-year-label"
                                         displayEmpty
                                         notched
                                         value={sectionYearFilter}
@@ -1149,8 +1160,11 @@ const AdminDashboard = () => {
                                     </Select>
                                 </FormControl>
                                 <FormControl size="small" sx={{ minWidth: 140 }}>
-                                    <InputLabel shrink>Branch</InputLabel>
+                                    <InputLabel id="admin-branch-label" shrink>
+                                        Branch
+                                    </InputLabel>
                                     <Select
+                                        labelId="admin-branch-label"
                                         displayEmpty
                                         notched
                                         value={sectionBranchFilter}
@@ -1287,8 +1301,11 @@ const AdminDashboard = () => {
                                     }}
                                 />
                                 <FormControl size="small" sx={{ minWidth: 200 }}>
-                                    <InputLabel shrink>Assigned Section</InputLabel>
+                                    <InputLabel id="admin-assigned-section-label" shrink>
+                                        Assigned Section
+                                    </InputLabel>
                                     <Select
+                                        labelId="admin-assigned-section-label"
                                         displayEmpty
                                         notched
                                         value={facultySectionFilter}
@@ -1566,8 +1583,11 @@ const AdminDashboard = () => {
                 extraFields={
                     bulkImportTarget === 'students' ? (
                         <FormControl fullWidth size="small">
-                            <InputLabel>Default Section (Optional)</InputLabel>
+                            <InputLabel id="admin-default-section-optional-label">
+                                Default Section (Optional)
+                            </InputLabel>
                             <Select
+                                labelId="admin-default-section-optional-label"
                                 value={importSectionId}
                                 label="Default Section (Optional)"
                                 onChange={(e) => setImportSectionId(e.target.value)}
@@ -1628,8 +1648,9 @@ const AdminDashboard = () => {
                             onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })}
                         />
                         <FormControl fullWidth>
-                            <InputLabel>Section</InputLabel>
+                            <InputLabel id="admin-section-label-2">Section</InputLabel>
                             <Select
+                                labelId="admin-section-label-2"
                                 value={newStudent.section_id}
                                 label="Section"
                                 onChange={(e) => setNewStudent({ ...newStudent, section_id: e.target.value })}
@@ -1676,8 +1697,9 @@ const AdminDashboard = () => {
                             onChange={(e) => setEditStudent({ ...editStudent, email: e.target.value })}
                         />
                         <FormControl fullWidth>
-                            <InputLabel>Section</InputLabel>
+                            <InputLabel id="admin-section-label-3">Section</InputLabel>
                             <Select
+                                labelId="admin-section-label-3"
                                 value={editStudent.section_id}
                                 label="Section"
                                 onChange={(e) => setEditStudent({ ...editStudent, section_id: e.target.value })}
@@ -1924,8 +1946,11 @@ const AdminDashboard = () => {
                             onChange={(e) => setNewFaculty({ ...newFaculty, email: e.target.value })}
                         />
                         <FormControl fullWidth>
-                            <InputLabel>Assigned Sections (Optional)</InputLabel>
+                            <InputLabel id="admin-assigned-sections-optional-label">
+                                Assigned Sections (Optional)
+                            </InputLabel>
                             <Select
+                                labelId="admin-assigned-sections-optional-label"
                                 multiple
                                 value={newFaculty.section_ids || []}
                                 label="Assigned Sections (Optional)"
@@ -1965,8 +1990,9 @@ const AdminDashboard = () => {
                             Leave all sections unchecked to allow access to all sections.
                         </Alert>
                         <FormControl fullWidth>
-                            <InputLabel>Assigned Sections</InputLabel>
+                            <InputLabel id="admin-assigned-sections-label">Assigned Sections</InputLabel>
                             <Select
+                                labelId="admin-assigned-sections-label"
                                 multiple
                                 value={assignTarget.section_ids || []}
                                 label="Assigned Sections"

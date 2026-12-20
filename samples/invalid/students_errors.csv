@@ -1,0 +1,8 @@
+name,roll_number,email,section
+,21CSE901,missing.name@example.edu,3rd Year - CSE - A
+Ravi Teja,,ravi.teja@example.edu,3rd Year - CSE - A
+Kiran Kumar,21CSE902,kiran.kumar@@example,3rd Year - CSE - A
+Duplicate Of First,21CSE001,dup.first@example.edu,3rd Year - CSE - A
+Sana Shaikh,21CSE903,sana.shaikh@example.edu,3rd Year - CSE - Z
+Twice In File,21CSE904,twice.one@example.edu,3rd Year - CSE - A
+Twice In File Again,21CSE904,twice.two@example.edu,3rd Year - CSE - A

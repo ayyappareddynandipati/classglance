@@ -1,0 +1,6 @@
+username,full_name,password,email,sections
+prof_iyer,Dr. Lakshmi Iyer,Welcome@2026,lakshmi.iyer@example.edu,"3rd Year - CSE - A, 3rd Year - CSE - B"
+prof_reddy,Prof. Venkat Reddy,Welcome@2026,venkat.reddy@example.edu,"3rd Year - CSE - A, 3rd Year - CSE - B"
+prof_khan,Dr. Sameer Khan,Welcome@2026,sameer.khan@example.edu,"3rd Year - CSE - A, 3rd Year - CSE - B"
+prof_nair,Prof. Anjali Nair,Welcome@2026,anjali.nair@example.edu,2nd Year - ECE - A
+prof_bose,Dr. Arindam Bose,Welcome@2026,arindam.bose@example.edu,"2nd Year - ECE - A, 3rd Year - CSE - B"

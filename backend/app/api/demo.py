@@ -1,6 +1,7 @@
 """POST /demo/refresh: rebuild the live demo around today. Meant for a daily scheduler.
 
-Off (404) unless DEMO_REFRESH_KEY is set; the caller sends that key in the X-Demo-Key header.
+Off (404) unless CRON_SECRET or DEMO_REFRESH_KEY is set. The caller sends the secret as
+"Authorization: Bearer <secret>" (the usual cron style) or in the older X-Demo-Key header.
 """
 
 import hmac
@@ -21,13 +22,32 @@ logger = logging.getLogger(__name__)
 _running = threading.Lock()
 
 
+def _bearer_token(authorization: str | None) -> str | None:
+    """The token from "Bearer <token>", or None for any other shape."""
+    parts = (authorization or "").split(" ")
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1]:
+        return parts[1]
+    return None
+
+
+def _matches(given: str | None, secrets: list[str]) -> bool:
+    if not given:
+        return False
+    # Compare against every secret (constant time each) so timing doesn't reveal which one matched.
+    return any([hmac.compare_digest(given.encode(), s.encode()) for s in secrets])
+
+
 @router.post("/refresh")
-def refresh_demo(x_demo_key: str | None = Header(default=None), db: Session = Depends(get_db)):
-    expected = config.settings.DEMO_REFRESH_KEY
-    if not expected:
+def refresh_demo(
+    x_demo_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    secrets = [s for s in (config.settings.CRON_SECRET, config.settings.DEMO_REFRESH_KEY) if s]
+    if not secrets:
         raise HTTPException(status_code=404, detail="Not Found")
-    if not x_demo_key or not hmac.compare_digest(x_demo_key.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Wrong or missing demo key")
+    if not (_matches(_bearer_token(authorization), secrets) or _matches(x_demo_key, secrets)):
+        raise HTTPException(status_code=401, detail="Wrong or missing secret")
     if not _running.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="A refresh is already running")
     try:

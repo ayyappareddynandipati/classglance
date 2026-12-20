@@ -155,7 +155,7 @@ async def import_sections(
 @router.get("/", response_model=List[SectionResponse])
 def list_sections(
     skip: int = 0,
-    limit: int = 100,
+    limit: Optional[int] = None,  # None = every row; the dashboards filter and count client-side
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
@@ -164,7 +164,7 @@ def list_sections(
     assigned = deps.get_faculty_assigned_section_ids(db, current_user)
     if assigned is not None:
         query = query.filter(Section.id.in_(assigned))
-    sections = query.offset(skip).limit(limit).all()
+    sections = query.order_by(Section.id).offset(skip).limit(limit).all()
     return [_serialize_section(s) for s in sections]
 
 

@@ -15,7 +15,7 @@ from ..models.models import Embedding, Section, Student, User
 from ..services.audit import record_audit
 from ..services.embeddings import encode_embedding, is_current_embedding
 from ..services.face_recognition import face_service  # Singleton instance
-from ..services.spreadsheet import build_excel_template, cell_str, read_uploaded_spreadsheet
+from ..services.spreadsheet import build_excel_template, cell_str, is_valid_email, read_uploaded_spreadsheet
 
 router = APIRouter()
 
@@ -121,6 +121,9 @@ async def import_students(
 
         if not name or not roll_number:
             errors.append(f"Row {row_num}: missing name or roll_number")
+            continue
+        if email and not is_valid_email(email):
+            errors.append(f"Row {row_num} ({roll_number}): invalid email '{email}'")
             continue
 
         target_section_id = section_id
@@ -355,11 +358,11 @@ def delete_student(
 @router.get("/", response_model=List[dict])
 def list_students(
     skip: int = 0,
-    limit: int = 100,
+    limit: Optional[int] = None,  # None = every row; the dashboards filter and count client-side
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    students = db.query(Student).offset(skip).limit(limit).all()
+    students = db.query(Student).order_by(Student.id).offset(skip).limit(limit).all()
     roll_numbers = [s.roll_number for s in students]
     user_map = (
         dict(db.query(User.username, User.id).filter(User.username.in_(roll_numbers), User.role == "student").all())

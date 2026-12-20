@@ -21,6 +21,7 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import ChangePassword from '../components/ChangePassword';
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
+import usePageTitle from '../hooks/usePageTitle';
 
 const SAMPLE_DETECTIONS = [
     { roll: 'CS24012', name: 'Ananya Rao', score: '0.84', left: '14%', top: '22%', width: '24%', height: '48%' },
@@ -28,6 +29,7 @@ const SAMPLE_DETECTIONS = [
 ];
 
 const Login = () => {
+    usePageTitle('Sign in');
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -107,6 +109,10 @@ const Login = () => {
         setOtpNotice('');
         if (!otpForm.username.trim() || !otpForm.email.trim()) {
             setOtpError('Enter both username and registered email');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otpForm.email.trim())) {
+            setOtpError('Enter a valid email address, like name@college.edu');
             return;
         }
         setOtpLoading(true);
@@ -288,7 +294,7 @@ const Login = () => {
                                             px: 1,
                                             py: 0.25,
                                             borderRadius: '4px',
-                                            backgroundColor: '#16a34a',
+                                            backgroundColor: 'success.main',
                                             color: '#ffffff',
                                             fontSize: '0.6875rem',
                                             fontFamily: "'IBM Plex Mono', monospace",

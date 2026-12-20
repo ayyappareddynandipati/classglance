@@ -16,10 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version-file: backend/.python-version
           cache: pip
           cache-dependency-path: backend/requirements-test.txt
-      # requirements-test.txt skips TensorFlow/DeepFace; tests stub the face service
+      # Tests stub the face service, so no ML models are loaded here
       - run: pip install -r requirements-test.txt
       - run: ruff check .
       - run: pytest -q
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci

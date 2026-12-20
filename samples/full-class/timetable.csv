@@ -1,0 +1,47 @@
+section,faculty,subject,day_of_week,start_time,end_time
+3rd Year - CSE - A,prof_iyer,Data Structures,Monday,09:00,10:00
+3rd Year - CSE - B,prof_reddy,Database Management Systems,Monday,09:00,10:00
+2nd Year - ECE - A,prof_nair,Signals and Systems,Monday,09:00,10:00
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Monday,10:00,11:00
+3rd Year - CSE - B,prof_khan,Operating Systems,Monday,10:00,11:00
+2nd Year - ECE - A,prof_bose,Digital Electronics,Monday,10:00,11:00
+3rd Year - CSE - A,prof_khan,Operating Systems,Monday,11:15,12:15
+3rd Year - CSE - B,prof_iyer,Data Structures,Monday,11:15,12:15
+2nd Year - ECE - A,prof_bose,Computer Networks,Monday,11:15,12:15
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Tuesday,09:00,10:00
+3rd Year - CSE - B,prof_khan,Operating Systems,Tuesday,09:00,10:00
+2nd Year - ECE - A,prof_bose,Digital Electronics,Tuesday,09:00,10:00
+3rd Year - CSE - A,prof_khan,Operating Systems,Tuesday,10:00,11:00
+3rd Year - CSE - B,prof_iyer,Data Structures,Tuesday,10:00,11:00
+2nd Year - ECE - A,prof_bose,Computer Networks,Tuesday,10:00,11:00
+3rd Year - CSE - A,prof_iyer,Data Structures,Tuesday,11:15,12:15
+3rd Year - CSE - B,prof_reddy,Database Management Systems,Tuesday,11:15,12:15
+2nd Year - ECE - A,prof_nair,Signals and Systems,Tuesday,11:15,12:15
+3rd Year - CSE - A,prof_khan,Operating Systems,Wednesday,09:00,10:00
+3rd Year - CSE - B,prof_iyer,Data Structures,Wednesday,09:00,10:00
+2nd Year - ECE - A,prof_bose,Computer Networks,Wednesday,09:00,10:00
+3rd Year - CSE - A,prof_iyer,Data Structures,Wednesday,10:00,11:00
+3rd Year - CSE - B,prof_reddy,Database Management Systems,Wednesday,10:00,11:00
+2nd Year - ECE - A,prof_nair,Signals and Systems,Wednesday,10:00,11:00
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Wednesday,11:15,12:15
+3rd Year - CSE - B,prof_khan,Operating Systems,Wednesday,11:15,12:15
+2nd Year - ECE - A,prof_bose,Digital Electronics,Wednesday,11:15,12:15
+3rd Year - CSE - A,prof_iyer,Data Structures,Thursday,09:00,10:00
+3rd Year - CSE - B,prof_reddy,Database Management Systems,Thursday,09:00,10:00
+2nd Year - ECE - A,prof_nair,Signals and Systems,Thursday,09:00,10:00
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Thursday,10:00,11:00
+3rd Year - CSE - B,prof_khan,Operating Systems,Thursday,10:00,11:00
+2nd Year - ECE - A,prof_bose,Digital Electronics,Thursday,10:00,11:00
+3rd Year - CSE - A,prof_khan,Operating Systems,Thursday,11:15,12:15
+3rd Year - CSE - B,prof_iyer,Data Structures,Thursday,11:15,12:15
+2nd Year - ECE - A,prof_bose,Computer Networks,Thursday,11:15,12:15
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Friday,09:00,10:00
+3rd Year - CSE - B,prof_khan,Operating Systems,Friday,09:00,10:00
+2nd Year - ECE - A,prof_bose,Digital Electronics,Friday,09:00,10:00
+3rd Year - CSE - A,prof_khan,Operating Systems,Friday,10:00,11:00
+3rd Year - CSE - B,prof_iyer,Data Structures,Friday,10:00,11:00
+2nd Year - ECE - A,prof_bose,Computer Networks,Friday,10:00,11:00
+3rd Year - CSE - A,prof_iyer,Data Structures,Friday,11:15,12:15
+3rd Year - CSE - B,prof_reddy,Database Management Systems,Friday,11:15,12:15
+2nd Year - ECE - A,prof_nair,Signals and Systems,Friday,11:15,12:15
+3rd Year - CSE - B,prof_bose,Computer Networks,Saturday,09:00,10:00

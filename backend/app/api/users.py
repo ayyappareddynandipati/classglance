@@ -16,7 +16,7 @@ from ..schemas.users import (
     UserResponse,
 )
 from ..services.audit import record_audit
-from ..services.spreadsheet import cell_str, read_uploaded_spreadsheet
+from ..services.spreadsheet import cell_str, is_valid_email, read_uploaded_spreadsheet
 
 router = APIRouter()
 
@@ -109,6 +109,9 @@ async def import_users(
         if not username:
             errors.append(f"Row {row_num}: missing username")
             continue
+        if email and not is_valid_email(email):
+            errors.append(f"Row {row_num} ({username}): invalid email '{email}'")
+            continue
         if raw_role not in {"faculty", "admin"}:
             errors.append(f"Row {row_num} ({username}): invalid role '{raw_role}' (use faculty or admin)")
             continue
@@ -181,11 +184,11 @@ async def import_users(
 @router.get("/", response_model=List[UserResponse])
 def read_users(
     skip: int = 0,
-    limit: int = 100,
+    limit: Optional[int] = None,  # None = every row; the dashboards filter and count client-side
     db: Session = Depends(get_db),
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
-    users = db.query(User).offset(skip).limit(limit).all()
+    users = db.query(User).order_by(User.id).offset(skip).limit(limit).all()
     return [_serialize_user(u) for u in users]
 
 

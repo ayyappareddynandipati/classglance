@@ -1,6 +1,7 @@
 """Shared helpers for parsing uploaded CSV and Excel spreadsheets."""
 
 import io
+import re
 from typing import Iterable, List, Tuple
 
 import openpyxl
@@ -36,6 +37,14 @@ IMPORT_TEMPLATES = {
         [["3rd Year - CSE - A", "prof_sharma", "Data Structures", "Monday", "09:00", "10:00"]],
     ),
 }
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def is_valid_email(email: str) -> bool:
+    """A practical check for "name@domain.tld" (same rule as the sign-in page's forgot-password form)."""
+    return bool(_EMAIL_RE.match(email))
 
 
 def build_excel_template(target: str) -> tuple[str, bytes]:

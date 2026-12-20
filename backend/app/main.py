@@ -4,15 +4,19 @@ from pathlib import Path
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api import attendance, audit, auth, demo, sections, students, timetable, users
 from app.api.deps import READ_ONLY_MESSAGE, ReadOnlyDemoError
 from app.core import config
+from app.core.database import get_db
 
 # Load environment variables from .env file
 load_dotenv()
@@ -64,6 +68,24 @@ app.include_router(demo.router, prefix="/demo", tags=["demo"])
 @app.get("/")
 def read_root():
     return {"message": "ClassGlance API is running"}
+
+
+@app.get("/health")
+def health():
+    """Liveness for Render's health check and the keep-alive ping. No database query,
+    so frequent pings don't keep a free Neon database awake."""
+    return {"status": "ok"}
+
+
+@app.get("/health/db")
+def health_db(db: Session = Depends(get_db)):
+    """Readiness: one SELECT 1. Answers 503 without connection details if the database is down."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logging.getLogger(__name__).exception("Database health check failed")
+        return JSONResponse(status_code=503, content={"status": "error", "database": "unreachable"})
+    return {"status": "ok", "database": "ok"}
 
 if __name__ == "__main__":
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)

@@ -14,7 +14,11 @@ const PageHeader = ({ title, subtitle, action }) => {
             <Container maxWidth="xl">
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
                     <Box>
-                        <Typography variant="h2" sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}>
+                        <Typography
+                            variant="h2"
+                            component="h1"
+                            sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}
+                        >
                             {title}
                         </Typography>
                         {subtitle && (

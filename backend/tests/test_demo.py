@@ -125,6 +125,7 @@ def test_demo_login_returns_three_sessions(client, db, demo_on, seeded):
 
 def test_refresh_404_without_key(client, db, monkeypatch):
     monkeypatch.setattr(config.settings, "DEMO_REFRESH_KEY", None)
+    monkeypatch.setattr(config.settings, "CRON_SECRET", None, raising=False)
     assert client.post("/demo/refresh", headers={"X-Demo-Key": "x"}).status_code == 404
 
 
@@ -143,6 +144,29 @@ def test_refresh_ok_with_key(client, db, monkeypatch):
     assert body["message"] == "Demo data refreshed"
     assert body["students"] == 5
     assert db.query(User).filter(User.is_demo == 1).count() == 3
+
+
+def test_refresh_accepts_bearer_cron_secret(client, db, monkeypatch):
+    monkeypatch.setattr(config.settings, "DEMO_REFRESH_KEY", None)
+    monkeypatch.setattr(config.settings, "CRON_SECRET", "cron-secret")
+    monkeypatch.setattr(seed, "load_demo_face_vectors", lambda: FAKE_VECTORS)
+    res = client.post("/demo/refresh", headers={"Authorization": "Bearer cron-secret"})
+    assert res.status_code == 200
+    # The old header keeps working with the same secret.
+    assert client.post("/demo/refresh", headers={"X-Demo-Key": "cron-secret"}).status_code == 200
+
+
+def test_refresh_rejects_wrong_or_malformed_bearer(client, db, monkeypatch):
+    monkeypatch.setattr(config.settings, "DEMO_REFRESH_KEY", None)
+    monkeypatch.setattr(config.settings, "CRON_SECRET", "cron-secret")
+    for header in ("Bearer wrong", "cron-secret", "Basic cron-secret", "Bearer ", "Bearer cron-secret extra"):
+        assert client.post("/demo/refresh", headers={"Authorization": header}).status_code == 401, header
+
+
+def test_refresh_off_when_no_secret_is_set(client, db, monkeypatch):
+    monkeypatch.setattr(config.settings, "DEMO_REFRESH_KEY", None)
+    monkeypatch.setattr(config.settings, "CRON_SECRET", None)
+    assert client.post("/demo/refresh", headers={"Authorization": "Bearer x"}).status_code == 404
 
 
 # --- No-save recognition preview ---------------------------------------------

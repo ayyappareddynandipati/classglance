@@ -59,6 +59,7 @@ import FacultyAnalyticsTab from '../features/faculty/AnalyticsTab';
 import RequestsTab from '../features/faculty/RequestsTab';
 import SessionSummaryDialog from '../features/faculty/SessionSummaryDialog';
 import { getLast30DaysRange } from '../utils/dateRange';
+import usePageTitle from '../hooks/usePageTitle';
 
 const getDefaultHistoryFilters = () => ({
     section_id: '',
@@ -81,6 +82,7 @@ const pickDefaultSubjectForSection = (sectionId, slots, username) => {
 };
 
 const FacultyDashboard = () => {
+    usePageTitle('Faculty dashboard');
     const { user } = useAuth();
     const [isSessionActive, setIsSessionActive] = useState(false);
     const [sessionId, setSessionId] = useState(null);
@@ -997,8 +999,9 @@ const FacultyDashboard = () => {
                                     }}
                                 >
                                     <FormControl fullWidth size="small">
-                                        <InputLabel>Select Section</InputLabel>
+                                        <InputLabel id="faculty-select-section-label">Select Section</InputLabel>
                                         <Select
+                                            labelId="faculty-select-section-label"
                                             value={selectedSection}
                                             label="Select Section"
                                             onChange={(e) => {
@@ -1053,8 +1056,9 @@ const FacultyDashboard = () => {
                                     }}
                                 >
                                     <FormControl size="small" sx={{ minWidth: 220 }}>
-                                        <InputLabel>Camera</InputLabel>
+                                        <InputLabel id="faculty-camera-label">Camera</InputLabel>
                                         <Select
+                                            labelId="faculty-camera-label"
                                             value={selectedCameraId}
                                             label="Camera"
                                             onChange={(e) => {
@@ -1070,8 +1074,9 @@ const FacultyDashboard = () => {
                                         </Select>
                                     </FormControl>
                                     <FormControl size="small" sx={{ minWidth: 130 }}>
-                                        <InputLabel>Interval</InputLabel>
+                                        <InputLabel id="faculty-interval-label">Interval</InputLabel>
                                         <Select
+                                            labelId="faculty-interval-label"
                                             value={captureIntervalMs}
                                             label="Interval"
                                             onChange={(e) => setCaptureIntervalMs(Number(e.target.value))}
@@ -1380,8 +1385,9 @@ const FacultyDashboard = () => {
                                     currentSectionStudents.length > 0 && (
                                         <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
                                             <FormControl size="small" sx={{ flex: 1, minWidth: 140 }}>
-                                                <InputLabel>Manual Mark</InputLabel>
+                                                <InputLabel id="faculty-manual-mark-label">Manual Mark</InputLabel>
                                                 <Select
+                                                    labelId="faculty-manual-mark-label"
                                                     value={manualStudentId}
                                                     label="Manual Mark"
                                                     onChange={(e) => setManualStudentId(e.target.value)}
@@ -1394,8 +1400,9 @@ const FacultyDashboard = () => {
                                                 </Select>
                                             </FormControl>
                                             <FormControl size="small" sx={{ minWidth: 100 }}>
-                                                <InputLabel>Status</InputLabel>
+                                                <InputLabel id="faculty-status-label">Status</InputLabel>
                                                 <Select
+                                                    labelId="faculty-status-label"
                                                     value={manualStatus}
                                                     label="Status"
                                                     onChange={(e) => setManualStatus(e.target.value)}
@@ -1599,6 +1606,7 @@ const FacultyDashboard = () => {
                                                 <Select
                                                     size="small"
                                                     displayEmpty
+                                                    SelectDisplayProps={{ 'aria-label': 'Mark attendance' }}
                                                     value={
                                                         log.status === 'Present' || log.status === 'Absent'
                                                             ? log.status

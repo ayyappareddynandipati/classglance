@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Box, Button, Container, Paper, Typography, Chip } from '@mui/material';
+import { Box, Button, Container, IconButton, Paper, Typography, Chip } from '@mui/material';
 import {
     ArrowForward,
     CloudUpload,
@@ -14,11 +14,14 @@ import {
     TableChart,
     Lock,
     BarChart,
+    Close,
+    Menu as MenuIcon,
 } from '@mui/icons-material';
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_HOME_PATH } from '../utils/sessionManager';
+import usePageTitle from '../hooks/usePageTitle';
 
 const STEPS = [
     {
@@ -123,6 +126,12 @@ const PREVIEW_DETECTIONS = [
     },
 ];
 
+const SECTION_LINKS = [
+    { href: '#how', label: 'How it works' },
+    { href: '#roles', label: 'Roles' },
+    { href: '#features', label: 'Features' },
+];
+
 const PREVIEW_LOGS = [
     { roll: 'CS24012', name: 'Ananya Rao', status: 'Present' },
     { roll: 'CS24019', name: 'Karthik M', status: 'Present' },
@@ -130,9 +139,11 @@ const PREVIEW_LOGS = [
 ];
 
 const Landing = () => {
+    usePageTitle();
     const { user } = useAuth();
     const dashboardPath = user?.role ? ROLE_HOME_PATH[user.role] || '/login' : '/login';
     const ctaLabel = user ? 'Open Dashboard' : 'Sign in';
+    const [menuOpen, setMenuOpen] = React.useState(false);
 
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'background.default', color: 'text.primary' }}>
@@ -175,32 +186,29 @@ const Landing = () => {
                         </Box>
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 3 } }}>
-                            <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 3 }}>
-                                <Typography
-                                    component="a"
-                                    href="#how"
-                                    variant="body2"
-                                    sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
-                                >
-                                    How it works
-                                </Typography>
-                                <Typography
-                                    component="a"
-                                    href="#roles"
-                                    variant="body2"
-                                    sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
-                                >
-                                    Roles
-                                </Typography>
-                                <Typography
-                                    component="a"
-                                    href="#features"
-                                    variant="body2"
-                                    sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
-                                >
-                                    Features
-                                </Typography>
+                            <Box component="nav" sx={{ display: { xs: 'none', md: 'flex' }, gap: 3 }}>
+                                {SECTION_LINKS.map((link) => (
+                                    <Typography
+                                        key={link.href}
+                                        component="a"
+                                        href={link.href}
+                                        variant="body2"
+                                        sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                                    >
+                                        {link.label}
+                                    </Typography>
+                                ))}
                             </Box>
+
+                            <IconButton
+                                aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                                aria-expanded={menuOpen}
+                                aria-controls="landing-mobile-nav"
+                                onClick={() => setMenuOpen((open) => !open)}
+                                sx={{ display: { xs: 'inline-flex', md: 'none' } }}
+                            >
+                                {menuOpen ? <Close /> : <MenuIcon />}
+                            </IconButton>
 
                             <Button
                                 component={RouterLink}
@@ -213,6 +221,33 @@ const Landing = () => {
                             </Button>
                         </Box>
                     </Box>
+                    {menuOpen && (
+                        <Box
+                            component="nav"
+                            id="landing-mobile-nav"
+                            aria-label="Page sections"
+                            sx={{ display: { xs: 'flex', md: 'none' }, flexDirection: 'column', pb: 1.5 }}
+                        >
+                            {SECTION_LINKS.map((link) => (
+                                <Typography
+                                    key={link.href}
+                                    component="a"
+                                    href={link.href}
+                                    variant="body1"
+                                    onClick={() => setMenuOpen(false)}
+                                    sx={{
+                                        color: 'text.primary',
+                                        py: 1.25,
+                                        minHeight: 44,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                    }}
+                                >
+                                    {link.label}
+                                </Typography>
+                            ))}
+                        </Box>
+                    )}
                 </Container>
             </Box>
 
@@ -440,7 +475,7 @@ const Landing = () => {
                                                     px: 0.75,
                                                     py: 0.2,
                                                     borderRadius: '4px',
-                                                    bgcolor: det.ok ? '#16a34a' : '#d97706',
+                                                    bgcolor: det.ok ? 'success.main' : 'warning.main',
                                                     color: '#ffffff',
                                                     fontSize: '0.625rem',
                                                     fontFamily: "'IBM Plex Mono', monospace",

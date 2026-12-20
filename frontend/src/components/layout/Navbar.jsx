@@ -50,8 +50,12 @@ const Navbar = ({ title = 'ClassGlance' }) => {
 
     const handleLogout = () => {
         const wasDemo = Boolean(user?.readOnly);
-        logoutAll();
-        navigate(wasDemo ? '/' : '/login');
+        // React Router applies navigation as a transition. Clear the session in the same
+        // transition, or PrivateRoute sees "no user" on the old page and redirects to /login.
+        React.startTransition(() => {
+            navigate(wasDemo ? '/' : '/login');
+            logoutAll();
+        });
     };
 
     const handleDemoRoleSwitch = (targetRole) => {

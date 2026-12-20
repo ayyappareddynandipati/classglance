@@ -30,6 +30,7 @@ import Loader from '../components/common/Loader';
 import SubjectSummaryCard from '../features/student/SubjectSummaryCard';
 import LeaveRequestDialog from '../features/student/LeaveRequestDialog';
 import { formatLocalDate, getLast30DaysRange } from '../utils/dateRange';
+import usePageTitle from '../hooks/usePageTitle';
 
 const getDefaultFilters = () => ({
     status: '',
@@ -44,6 +45,7 @@ const STATUS_CHIP_COLOR = {
 };
 
 const StudentDashboard = () => {
+    usePageTitle('Student dashboard');
     const [logs, setLogs] = useState([]);
     const [subjectSummary, setSubjectSummary] = useState([]);
     const [myRequests, setMyRequests] = useState([]);
@@ -252,6 +254,7 @@ const StudentDashboard = () => {
                                 {stats.attendancePercentage.toFixed(1)}%
                             </Typography>
                             <LinearProgress
+                                aria-label="Attendance percentage"
                                 variant="determinate"
                                 value={stats.attendancePercentage}
                                 sx={{
@@ -348,8 +351,11 @@ const StudentDashboard = () => {
                                 onChange={(e) => setSubjectFilter(e.target.value)}
                             />
                             <FormControl size="small" sx={{ minWidth: 140 }}>
-                                <InputLabel shrink>Status</InputLabel>
+                                <InputLabel id="student-status-label" shrink>
+                                    Status
+                                </InputLabel>
                                 <Select
+                                    labelId="student-status-label"
                                     displayEmpty
                                     notched
                                     value={filters.status}

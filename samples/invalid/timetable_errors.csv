@@ -1,0 +1,8 @@
+section,faculty,subject,day_of_week,start_time,end_time
+3rd Year - CSE - Z,prof_iyer,Data Structures,Monday,14:00,15:00
+3rd Year - CSE - A,prof_unknown,Data Structures,Monday,14:00,15:00
+3rd Year - CSE - A,prof_iyer,Data Structures,Funday,14:00,15:00
+3rd Year - CSE - A,prof_iyer,,Tuesday,14:00,15:00
+3rd Year - CSE - A,prof_iyer,Data Structures,Wednesday,14:00,
+3rd Year - CSE - A,prof_iyer,Data Structures,Thursday,2pm,1pm
+3rd Year - CSE - A,prof_reddy,Database Management Systems,Monday,09:00,10:00
