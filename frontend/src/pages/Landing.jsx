@@ -16,6 +16,7 @@ import {
     BarChart,
     Close,
     Menu as MenuIcon,
+    GitHub,
 } from '@mui/icons-material';
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
@@ -126,6 +127,15 @@ const PREVIEW_DETECTIONS = [
     },
 ];
 
+const REPO_URL = 'https://github.com/ayyappareddynandipati/classglance';
+const API_DOCS_URL = 'https://classglance-xtby.onrender.com/docs';
+const AUTHOR = {
+    name: 'Ayyappa Reddy Nandipati',
+    linkedin: 'https://www.linkedin.com/in/ayyappareddynandipati/',
+    portfolio: 'https://ayyappareddy.vercel.app',
+};
+const EXTERNAL = { target: '_blank', rel: 'noopener noreferrer' };
+
 const SECTION_LINKS = [
     { href: '#how', label: 'How it works' },
     { href: '#roles', label: 'Roles' },
@@ -169,7 +179,19 @@ const Landing = () => {
                             gap: 2,
                         }}
                     >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <Box
+                            component={RouterLink}
+                            to="/"
+                            aria-label="ClassGlance home"
+                            onClick={() => window.scrollTo({ top: 0 })}
+                            sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 1.5,
+                                color: 'inherit',
+                                textDecoration: 'none',
+                            }}
+                        >
                             <BrandMark size={22} color="#1d4ed8" />
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 500, lineHeight: 1.1, fontSize: '1rem' }}>
@@ -199,6 +221,22 @@ const Landing = () => {
                                     </Typography>
                                 ))}
                             </Box>
+
+                            <IconButton
+                                component="a"
+                                href={REPO_URL}
+                                {...EXTERNAL}
+                                aria-label="Source code on GitHub"
+                                title="Source code on GitHub"
+                                sx={{
+                                    color: 'text.secondary',
+                                    '&:hover': { color: 'text.primary' },
+                                    // Very narrow phones: the footer still links to GitHub.
+                                    '@media (max-width: 359px)': { display: 'none' },
+                                }}
+                            >
+                                <GitHub fontSize="small" />
+                            </IconButton>
 
                             <IconButton
                                 aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -344,7 +382,9 @@ const Landing = () => {
                                 </Button>
                             </Box>
 
-                            <DemoRolePicker variant="dark" />
+                            <Box id="try-demo" sx={{ scrollMarginTop: 88 }}>
+                                <DemoRolePicker variant="dark" />
+                            </Box>
                         </Box>
 
                         {/* Live Session Product Preview */}
@@ -738,21 +778,39 @@ const Landing = () => {
                                 Sign in as an administrator, faculty member, or student.
                             </Typography>
                         </Box>
-                        <Button
-                            component={RouterLink}
-                            to={dashboardPath}
-                            variant="contained"
-                            size="large"
-                            endIcon={<ArrowForward sx={{ fontSize: 18 }} />}
-                            sx={{
-                                bgcolor: '#ffffff',
-                                color: '#1d4ed8',
-                                flexShrink: 0,
-                                '&:hover': { bgcolor: '#f4f4f5' },
-                            }}
-                        >
-                            {ctaLabel}
-                        </Button>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, flexShrink: 0 }}>
+                            {!user && (
+                                <Button
+                                    component="a"
+                                    href="#try-demo"
+                                    variant="outlined"
+                                    size="large"
+                                    sx={{
+                                        color: '#ffffff',
+                                        bgcolor: 'transparent',
+                                        borderColor: 'rgba(255, 255, 255, 0.7)',
+                                        '&:hover': { borderColor: '#ffffff', bgcolor: 'rgba(255, 255, 255, 0.08)' },
+                                    }}
+                                >
+                                    Try the live demo
+                                </Button>
+                            )}
+                            <Button
+                                component={RouterLink}
+                                to={dashboardPath}
+                                variant="contained"
+                                size="large"
+                                endIcon={<ArrowForward sx={{ fontSize: 18 }} />}
+                                sx={{
+                                    bgcolor: '#ffffff',
+                                    color: '#1d4ed8',
+                                    flexShrink: 0,
+                                    '&:hover': { bgcolor: '#f4f4f5' },
+                                }}
+                            >
+                                {ctaLabel}
+                            </Button>
+                        </Box>
                     </Box>
                 </Container>
             </Box>
@@ -776,12 +834,43 @@ const Landing = () => {
                             gap: 1,
                         }}
                     >
-                        <Typography variant="body2" color="text.secondary">
-                            ClassGlance · Classroom face recognition attendance
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                            OpenCV YuNet + SFace
-                        </Typography>
+                        <Box>
+                            <Typography variant="body2" color="text.secondary">
+                                ClassGlance · Classroom face recognition attendance
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                Built by {AUTHOR.name} · © {new Date().getFullYear()} · MIT License
+                            </Typography>
+                        </Box>
+                        <Box
+                            component="nav"
+                            aria-label="Project links"
+                            sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2.5, rowGap: 1 }}
+                        >
+                            {[
+                                { label: 'GitHub', aria: 'Source code on GitHub', href: REPO_URL },
+                                { label: 'API docs', href: API_DOCS_URL },
+                                { label: 'LinkedIn', href: AUTHOR.linkedin },
+                                { label: 'Portfolio', href: AUTHOR.portfolio },
+                            ].map((link) => (
+                                <Typography
+                                    key={link.label}
+                                    component="a"
+                                    href={link.href}
+                                    {...EXTERNAL}
+                                    aria-label={link.aria}
+                                    variant="body2"
+                                    sx={{
+                                        color: 'text.secondary',
+                                        textDecoration: 'underline',
+                                        textUnderlineOffset: 3,
+                                        '&:hover': { color: 'text.primary' },
+                                    }}
+                                >
+                                    {link.label}
+                                </Typography>
+                            ))}
+                        </Box>
                     </Box>
                 </Container>
             </Box>

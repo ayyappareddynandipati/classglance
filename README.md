@@ -1,123 +1,107 @@
-# ClassGlance: Multi-Face Recognition Attendance System
+# ClassGlance – Multi-face recognition attendance
 
-Marks a whole classroom's attendance from one webcam frame by recognising multiple faces at once, with dashboards for Admin, Faculty and Students.
+ClassGlance is a full-stack web app that takes a whole classroom's attendance from one webcam frame: it finds every face in the picture, matches each one to an enrolled student of that section, and marks them present. Admins manage students, sections, faculty and the timetable; faculty run attendance sessions; students follow their own attendance and request leave or corrections.
 
-[![CI](https://github.com/ayyappareddynandipati/classglance/actions/workflows/ci.yml/badge.svg)](https://github.com/ayyappareddynandipati/classglance/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
-![MUI](https://img.shields.io/badge/MUI-7-007FFF?logo=mui&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
-![OpenCV](https://img.shields.io/badge/OpenCV-YuNet%20%2B%20SFace-5C3EE8?logo=opencv&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+**Live demo:** https://classglance.vercel.app · **API docs:** https://classglance-xtby.onrender.com/docs
 
-**Live demo:** [smartattend-mu.vercel.app](https://smartattend-mu.vercel.app) · **API docs:** [smartattend-api-7563.onrender.com/docs](https://smartattend-api-7563.onrender.com/docs)
+**Try it** – the landing and sign-in pages have one-click demo buttons, no sign-up needed. The demo data moves with the calendar, so there are always recent sessions to look at:
 
-> The backend runs on Render's free plan. If the site is slow to respond at first, the server is waking up; give it about a minute.
+| Click | You'll see |
+|---|---|
+| **Admin** | students, sections, faculty, timetable, analytics and the audit log; changes are blocked |
+| **Faculty** | the live session screen and **Try on sample class photo**, which runs the real face recognition on a sample photo and saves nothing; past sessions and leave requests |
+| **Student** | overall attendance against the 75% target, a per-subject breakdown, attendance history and leave/correction requests |
 
-<!-- TODO: record a 20–30 s GIF of a Faculty session recognising faces and save it as docs/demo.gif, then uncomment: -->
-<!-- ![ClassGlance demo](docs/demo.gif) -->
+![Landing page](docs/screenshots/landing.png)
 
-| Admin dashboard | Faculty live session | Student dashboard |
-|---|---|---|
-| TODO: `docs/screenshots/admin-dashboard.png` | TODO: `docs/screenshots/faculty-session.png` | TODO: `docs/screenshots/student-dashboard.png` |
+## Highlights
 
-## Problem → Solution
+- **Whole class in one frame** – OpenCV's YuNet finds every face and SFace turns each one into a 128-number embedding; faces are matched to students in about 0.1–0.4 s per frame on a CPU, with no GPU or extra hardware.
+- **Safe matching** – one student per face, best score first; faces smaller than 48 px need a stricter score and show *"Too far - move closer"* instead of risking a wrong student being marked present.
+- **No photos kept** – enrolment stores only the embeddings, never the photos themselves.
+- **Excel in, Excel out** – bulk import of sections, faculty, students and timetable from CSV or Excel (with downloadable templates), bulk face enrolment from a ZIP, and CSV/Excel attendance reports.
+- **Role-based access** – admin, faculty and student logins with JWT; every API route checks the role, and faculty only see the sections assigned to them.
+- **Tested** – 114 backend tests, 41 frontend tests, and a Playwright end-to-end suite with an automated accessibility (WCAG AA) check.
+- **Responsive** – works on phones, so students can check their attendance anywhere.
 
-- **Problem:** Roll calls in large classes waste time and allow proxy attendance, and biometric devices need extra hardware.
-- **Solution:** Faculty point an ordinary webcam at the class. ClassGlance detects every face, matches each one to enrolled students in that section, and logs them as present with a confidence score.
-- **Result:** Attendance is recorded per session, students can see their own records, and Faculty can download CSV/Excel reports.
+| Admin dashboard | Student (phone) |
+|---|---|
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Student dashboard on a phone](docs/screenshots/student-mobile.png) |
+
+This repository holds the whole project:
+
+| Folder | What it is |
+|---|---|
+| `frontend/` | React frontend (Vite, Material UI) |
+| `backend/` | The API: Python, FastAPI, SQLAlchemy and OpenCV face recognition |
+| `samples/` | Ready-to-upload import files (see [Sample files](#sample-files)) |
+| `tests/e2e/` | Playwright end-to-end, responsive, security and accessibility tests |
+| `docs/` | [HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) (recognition pipeline and accuracy) and [PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md) |
 
 ## Features
 
-- **Public Landing & 1-Click Read-Only Live Demo:** Unauthenticated visitors see a public product landing page (`/`) and can launch an instant read-only live preview as **Admin**, **Faculty**, or **Student** (client-side in-memory demo adapter with role switcher, demo banner, and blocked writes).
-- **Multi-face recognition:** OpenCV's YuNet finds every face and SFace turns each one into a 128-number embedding. Faces are matched to students by cosine similarity, one student per face, in about 0.1–0.4 s per class photo on a CPU. See [How it works](docs/HOW_IT_WORKS.md).
-- **Safe matching:** faces under 48 px need a stricter score and show *"Too far - move closer"* instead of risking a wrong student being marked present.
-- **Bulk Onboarding & Templates:** Bulk CSV/Excel imports with downloadable `.xlsx` templates for **Students**, **Sections** (`Year - Branch - Section`), **Faculty**, and **Timetable**, plus bulk face ZIP enrolment (`samples/` has a quick-start set with faces, a 106-student `full-class/` set and `invalid/` files for error testing).
-- **Role-based access & Filters:** JWT multi-role sessions; Admin, Faculty and Student dashboards with filters across Students, Sections, Faculty, Timetable, Analytics, Audit Logs, Past Sessions, Leave/Correction Requests, and Student logs.
-- **Attendance sessions & Quick Overrides:** Subject-linked sessions with Present/Absent views, 1-click attendance status toggles, and automatic Excel/CSV exports.
-- **E-mail notifications:** students are e-mailed when marked present, and absent students when a session is completed (SMTP, optional).
+### Admin (`/admin`)
+- **Students** – add, edit and delete students; enrol faces from 3–5 photos or in bulk from a ZIP; import from CSV/Excel. Each student gets a login automatically.
+- **Sections** – manage `Year - Branch - Section` records; import from CSV/Excel.
+- **Faculty** – create or import faculty logins, assign them to sections, reset passwords.
+- **Analytics** – attendance rates per section and subject, with a list of students below the threshold.
+- **Timetable** – weekly slots per section, subject and faculty; imports check the times and refuse clashes.
+- **Audit log** – who did what and when, filterable by action, text and date.
 
-> For a concise technical changelog & low-token architecture cheat sheet for future development sessions, see [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md).
+### Faculty (`/faculty`)
+- **Live session** – pick the section and subject (today's timetable slots are one click away), start the webcam, and watch names appear as faces are recognised. Optional liveness check.
+- **Session summary** – switch between Present and Absent lists, change any student's status by hand, and complete the session (absentees can be e-mailed).
+- **Past sessions** – every session's log, exportable to CSV or Excel.
+- **Requests** – approve or reject students' leave and correction requests.
 
-## Tech Stack
+### Student (`/student`)
+- Overall attendance percentage against the 75% target, classes attended and total classes.
+- Attendance by subject, and a history filterable by date, status and subject.
+- **Request leave / correction** for a session, and follow its status.
 
-| Layer | Technologies |
-|---|---|
-| Frontend | React 19, Vite 7, Material UI 7, React Router 7, Axios, react-webcam |
-| Backend | Python 3.11, FastAPI, Uvicorn, SQLAlchemy, PostgreSQL (Neon) or SQLite locally |
-| Auth | JWT (python-jose), PBKDF2-SHA256 password hashing (passlib) |
-| Face recognition | OpenCV DNN: YuNet detector + SFace recognizer (ONNX, CPU only, no TensorFlow), NumPy |
-| Reports & e-mail | pandas, openpyxl, smtplib |
-| Quality | pytest, Vitest, React Testing Library, ruff, ESLint, Prettier, GitHub Actions |
+## How face matching works
 
-## Architecture
+1. **Enrol** – the admin uploads 3–5 photos of a student. The largest face in each photo becomes a 128-number embedding; the photo is not stored.
+2. **Detect** – during a session each webcam frame goes to the backend, where YuNet finds every face and 5 landmarks (eyes, nose, mouth corners).
+3. **Embed** – each face is straightened using the landmarks, cropped to 112×112 and turned into an embedding by SFace.
+4. **Match** – every face is compared with every enrolled student of the section by cosine similarity in one matrix operation. Pairs are accepted from the best score down, one student per face, above `0.363` (or `0.50` for faces under 48 px).
+5. **Log** – matched students are marked Present once per session.
 
-```mermaid
-flowchart LR
-    subgraph Browser["React + Vite"]
-        UI["Admin / Faculty / Student dashboards"]
-        Cam["Webcam capture"]
-    end
+On the test photos this pipeline found 61 faces (the earlier DeepFace version found 50), identified 74% correctly in a degraded copy (earlier: 42%) with 0 wrong matches, and runs in 0.1–0.4 s per photo instead of 7–15 s. Details and limits: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
-    subgraph API["FastAPI backend"]
-        Auth["/auth, /users"]
-        Mgmt["/sections, /students, /timetable, /audit-logs"]
-        Att["/attendance (recognize, analytics, requests, export)"]
-        Face["Face service: YuNet detect → SFace embed → cosine similarity + liveness"]
-        Mail["E-mail service (SMTP)"]
-    end
+## Workflow
 
-    DB[("Postgres / SQLite: users, sections, students, embeddings, attendance_logs")]
-
-    UI -- "JWT via Axios" --> Auth
-    UI --> Mgmt
-    Cam -- "frame" --> Att
-    Mgmt -- "enrol images" --> Face
-    Att --> Face
-    Auth --> DB
-    Mgmt --> DB
-    Att --> DB
-    Att -- "present / absent" --> Mail
+```
+Admin:    import sections → import faculty → import students → enrol faces
+          → import timetable
+Faculty:  log in → pick today's class → start camera → review Present/Absent
+          → complete session (absentees e-mailed) → export report
+Student:  log in → check attendance → request leave or a correction
+Faculty:  approve or reject requests
 ```
 
-## API Endpoints
+## Tech stack
 
-Interactive docs are at `/docs` when the backend is running.
+| Part | Tools |
+|---|---|
+| Frontend | React 19, Vite 7, Material UI 7, React Router 7, axios, react-webcam |
+| Backend | Python 3.11, FastAPI, Uvicorn, SQLAlchemy 2, Alembic |
+| Face recognition | OpenCV DNN: YuNet detector + SFace recogniser (ONNX, CPU only), NumPy |
+| Auth, reports, e-mail | JWT (python-jose), PBKDF2-SHA256 (passlib), pandas, openpyxl, smtplib |
+| Database | PostgreSQL (Neon) when hosted, SQLite locally |
+| Testing | pytest (114 tests), Vitest + React Testing Library (41 tests), Playwright + axe-core, ruff, ESLint, Prettier |
+| Hosting | Vercel (frontend), Render (API), Neon (database), all on free plans |
 
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| POST | `/auth/token` | Public | Log in (form data) and get a JWT |
-| POST | `/auth/demo-login` | Public, demo only | Sessions for the three read-only demo accounts (404 unless `DEMO_MODE=true`) |
-| POST | `/demo/refresh` | `Authorization: Bearer <CRON_SECRET>` (or the older `X-Demo-Key` header) | Rebuild the demo data around today (404 unless `CRON_SECRET` or `DEMO_REFRESH_KEY` is set) |
-| GET | `/health` | Public | Liveness for Render and keep-alive pings; no database query |
-| GET | `/health/db` | Public | Runs `SELECT 1`; 503 if the database is unreachable |
-| POST | `/auth/forgot-password`, `/auth/reset-password` | Public | Request e-mail OTP & reset forgotten password |
-| POST | `/users/`, `/users/bulk-import`, `/users/bulk-template` | Admin | Create faculty users, bulk CSV/XLSX import, download template |
-| GET, PUT, DELETE | `/users/` | Admin | List users, update sections/details, delete user |
-| POST | `/users/change-password`, `/users/{user_id}/reset-password` | Logged in / Admin | Change own password or reset another user's password |
-| POST, GET, PUT, DELETE | `/sections/`, `/sections/bulk-import`, `/sections/bulk-template` | Admin / Logged in | Manage sections (`Year - Branch - Section`) & bulk import |
-| POST, GET, PUT, DELETE | `/students/`, `/students/bulk-import`, `/students/bulk-template` | Admin / Logged in | Manage students, auto-create logins, bulk CSV/XLSX import |
-| POST | `/students/{id}/enroll`, `/students/bulk-enroll-zip` | Admin | Enrol student face(s) via photos or ZIP archive |
-| POST, GET, DELETE | `/timetable/`, `/timetable/bulk-import`, `/timetable/bulk-template` | Admin / Logged in | Manage class schedules per section, subject & faculty |
-| GET | `/audit-logs/` | Admin | Filtered audit trail (`action`, `search`, `start_date`, `end_date`) |
-| POST | `/attendance/recognize` | Faculty, Admin | Recognise faces in a frame (optional liveness) & mark attendance |
-| POST | `/attendance/demo-preview` | Faculty, Admin, demo only | Recognise faces against the demo class and save nothing |
-| POST | `/attendance/override`, `/attendance/session/{session_id}/complete` | Faculty, Admin | Manual status overrides, complete session & email absentees |
-| GET | `/attendance/sessions`, `/attendance/logs/{id}`, `/attendance/analytics`, `/attendance/export/{id}` | Faculty, Admin | Session history, logs, defaulter analytics & CSV/XLSX export |
-| POST, GET | `/attendance/requests`, `/attendance/my-logs`, `/attendance/my-summary`, `/attendance/my-sessions` | Student / Faculty | Leave/correction requests, subject breakdown & student logs |
+## Getting started
 
-## Getting Started
-
-**Prerequisites:** Python 3.11 (see `backend/.python-version`), Node.js 22 (see `frontend/.nvmrc`), Git
+Requirements: Python 3.11 (see `backend/.python-version`), Node.js 22 (see `frontend/.nvmrc`) and Git.
 
 ```bash
 git clone https://github.com/ayyappareddynandipati/classglance.git
 cd classglance
 ```
 
-**1. Backend**
+### 1. Start the backend
 
 ```bash
 cd backend
@@ -128,162 +112,171 @@ pip install -r requirements.txt
 cp .env.example .env                  # Windows: copy .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"   # paste the output as SECRET_KEY in .env
 
-python app/create_initial_data.py     # creates tables and the first admin
+python app/create_initial_data.py     # creates the tables and the first admin
 uvicorn app.main:app --reload --port 8000
 ```
 
-`backend/.env.example`:
+With no `DATABASE_URL` the backend uses a local SQLite file. The first admin is `admin` / `admin123` locally; you are asked to change the password at first login.
 
-| Variable | Needed? | What it does |
+| Variable (`backend/.env`) | Needed? | What it does |
 |---|---|---|
-| `SECRET_KEY` | Yes | Signs login tokens |
+| `SECRET_KEY` | Yes | Signs login tokens. When hosted, the server refuses to start without a real one |
 | `DATABASE_URL` | For hosting | Postgres URL (e.g. Neon). Empty = local SQLite file |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | For hosting | First admin account. Empty password = local default `admin123` |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | For hosting | First admin account. Hosted, the password must be set and must not be `admin123` |
 | `CORS_ORIGINS` | For hosting | Frontend URL(s), comma-separated |
-| `FACE_MATCH_THRESHOLD` | No | Match score needed (default 0.363). Raise it if you see wrong matches |
+| `DEMO_MODE`, `CRON_SECRET` | For the live demo | See [Deployment](#deployment) |
+| `FACE_MATCH_THRESHOLD` | No | Match score needed (default `0.363`). Raise it if you see wrong matches |
 | `SMTP_*` | No | E-mail settings. Without them, e-mails are written to the server log |
 
-**2. Frontend** (new terminal)
+### 2. Start the frontend
 
 ```bash
 cd frontend
 npm install
-npm run dev
+cp .env.example .env    # VITE_API_URL=http://localhost:8000 (no trailing slash)
 ```
 
-Open http://localhost:5173 and log in with the local default admin `admin` / `admin123`, created by `create_initial_data.py`. You'll be asked to change the password on first login. To use a different backend URL, set `VITE_API_URL` (see `frontend/.env.example`).
+```bash
+npm run dev       # dev server at http://localhost:5173
+npm run build     # production build to dist/
+npm run preview   # serve the production build
+npm run lint      # ESLint
+```
 
-## How It Works
+## Deployment
 
-1. **Enrol:** the admin uploads 3–5 photos of a student. The largest face in each photo is turned into a 128-number *embedding* and saved. The photo itself isn't stored.
-2. **Detect:** during a session, each webcam frame goes to the backend, where **YuNet** finds every face and its 5 landmarks (eyes, nose, mouth corners).
-3. **Recognise:** each face is straightened using the landmarks, cropped to 112×112 and turned into an embedding by **SFace**.
-4. **Match:** each face is compared with every enrolled student in the section by cosine similarity, in one matrix operation. Pairs are accepted from the best score down, one student per face, above 0.363 (or 0.5 for faces under 48 px).
-5. **Log:** matched students are marked Present once per session. *Complete session* lists the absentees and can e-mail them.
+**Frontend (Vercel).** Set the Root Directory to `frontend` and add `VITE_API_URL=https://<your-service>.onrender.com`. Vite builds it into the bundle, so redeploy after changing it. `frontend/vercel.json` sends every path to `index.html`, so refreshing `/admin` or `/faculty` works.
 
-On the test photos the new pipeline found 61 faces (the old DeepFace version found 50), identified 74% of them correctly in a degraded copy (old: 42%) with **0 wrong matches**, and runs in 0.1–0.4 s per photo instead of 7–15 s. Full details and limits: **[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)**.
+**Backend (Render).** [`render.yaml`](render.yaml) is a Blueprint: Root Directory `backend`, Python 3.11.9, health check `/health`. The build runs the migrations (`alembic upgrade head`) and creates the first admin. Set `DATABASE_URL` (Neon), `ADMIN_PASSWORD` and `CORS_ORIGINS` (your Vercel URL); `SECRET_KEY` and `CRON_SECRET` are generated. The backend needs about 190 MB of RAM with the face models loaded and peaks near 370 MB while recognising a full photo, inside the free plan's 512 MB.
 
-## Testing
+**Database (Neon).** Create a free project in the region closest to Render and copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require`). Data survives backend restarts and redeploys. With Supabase instead, use the *Session pooler* string, because the direct connection is IPv6-only and Render can't reach it.
+
+**Live demo (optional).** Set `DEMO_MODE=true` on Render and redeploy: the build creates three read-only demo accounts (`demo_admin`, `demo_faculty`, `DEMO001`), the "Demo - 3rd Year - CSE - A" section and four weeks of attendance (`python -m app.demo.seed`). Only turn the demo on for a database without real student data, because the demo admin can read everything.
+
+**Keep-alive and daily refresh (optional).** On [cron-job.org](https://cron-job.org), create two free jobs:
+- `GET https://<your-service>.onrender.com/health` every 10 minutes, so visitors don't wait for the server to wake. It skips the database, so a free Neon database can still sleep.
+- `POST https://<your-service>.onrender.com/demo/refresh` once a day (e.g. 00:05 Asia/Kolkata) with the header `Authorization: Bearer <CRON_SECRET>`. It rebuilds only the demo data around today's date; nothing else is touched. Without a secret set, the route answers 404.
+
+## Excel import formats
+
+Each import reads the first sheet of a `.xlsx` file, or a `.csv`. Headers are not case-sensitive. Valid rows are saved, and each skipped row is reported with its row number and the reason.
+
+| Import | Columns |
+|---|---|
+| Sections | `year`, `branch`, `section` → saved as "`year` - `branch` - `section`" |
+| Faculty | `username`, `full_name`, `password`, `email`, `sections` (comma-separated section names) |
+| Students | `name`, `roll_number`, `section` (an existing section name), plus `email` (optional, must be a valid address). Students sign in with their roll number as both username and first password |
+| Timetable | `section`, `faculty` (username), `subject`, `day_of_week` (Monday…Sunday), `start_time`, `end_time` (24-hour `HH:MM`, end after start; no overlap with the same section's or the same teacher's classes) |
+| Faces (ZIP) | one photo per student, named `<roll_number>.jpg` (or `.png`, `.webp`) |
+
+### Sample files
+
+`samples/` has working examples of each upload. Use one set per database. Import in this order: **Sections → Faculty → Students → Faces → Timetable**.
+
+1. **Quick start** (`samples/*.csv` / `*.xlsx` + `faces.zip`) – 2 sections, 3 faculty, 6 students, 4 timetable slots; `faces.zip` enrols 5 of the students so you can try recognition straight away.
+2. **Full class** (`samples/full-class/`) – 3 sections, 5 faculty, 106 students and a full week's timetable (46 slots).
+3. **Error tests** (`samples/invalid/`) – files with deliberate mistakes (missing fields, bad e-mails, unknown sections, `2pm` times, clashing slots) to see how the app reports them.
+
+All names and e-mails are made up (`example.com`, `example.edu`). [samples/README.md](samples/README.md) lists what each file creates.
+
+## Project structure
+
+```
+backend/
+├── app/
+│   ├── main.py                # FastAPI app, CORS, routers, /health
+│   ├── api/                   # auth, users, sections, students, attendance, timetable,
+│   │                          # audit, demo; deps.py checks roles and section access
+│   ├── core/                  # config (.env, hosted-secret checks), database, security (JWT, hashing)
+│   ├── models/                # SQLAlchemy models
+│   ├── schemas/               # Pydantic request/response schemas
+│   ├── services/              # face_recognition, liveness, spreadsheet, audit, email
+│   ├── ml_models/             # YuNet + SFace ONNX models
+│   ├── demo/                  # demo seed and sample class photo
+│   └── create_initial_data.py # tables + first admin
+├── alembic/                   # database migrations
+├── scripts/evaluate_faces.py  # accuracy check on the photos in test/
+└── tests/                     # pytest suite
+frontend/src/
+├── App.jsx                    # routes (dashboards load on demand), role-protected pages
+├── api/                       # axios client with JWT, read-only demo handling
+├── context/AuthContext.jsx    # multi-role and demo sessions
+├── pages/                     # Landing, Login, AdminDashboard, FacultyDashboard, StudentDashboard
+├── features/                  # tabs and dialogs per role (admin, faculty, student)
+├── components/                # layout (Navbar, PageHeader), common, PrivateRoute
+├── hooks/usePageTitle.js      # per-page browser titles
+└── utils/                     # sessionManager, csvDownload, dateRange
+samples/                       # example import files for every upload
+tests/e2e/                     # Playwright tests; start-backend.mjs runs a throwaway local database
+test/                          # group photos for the accuracy check
+render.yaml                    # Render Blueprint for the backend
+```
+
+## Backend API
+
+Interactive docs are at `/docs` on the backend.
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/token`, `/auth/demo-login`, `/auth/request-otp`, `/auth/reset-password-otp` |
+| Health & demo | `GET /health`, `GET /health/db`, `POST /demo/refresh` |
+| Users (faculty) | `GET/POST /users/`, `DELETE /users/{id}`, `PUT /users/{id}/sections`, `POST /users/import`, `/users/change-password`, `/users/{id}/reset-password` |
+| Sections | `GET/POST /sections/`, `GET/PUT/DELETE /sections/{id}`, `POST /sections/import` |
+| Students | `GET/POST /students/`, `PUT/DELETE /students/{id}`, `POST /students/import`, `GET /students/import-template`, `POST /students/{id}/enroll`, `DELETE /students/{id}/embeddings`, `POST /students/enroll-zip` |
+| Timetable | `GET/POST /timetable/`, `DELETE /timetable/{id}`, `POST /timetable/import` |
+| Attendance | `POST /attendance/recognize`, `/demo-preview`, `/manual`, `/session/{id}/complete`, `/alerts/low-attendance`; `GET /attendance/sessions`, `/logs/{id}`, `/register`, `/analytics`, `/export/{id}` |
+| Requests & own data | `GET/POST /attendance/requests`, `PUT /attendance/requests/{id}`, `GET /attendance/my-logs`, `/my-summary`, `/my-sessions` |
+| Audit | `GET /audit-logs/` (filters: `action`, `search`, `start_date`, `end_date`) |
+
+List endpoints return every row unless `skip`/`limit` are given.
+
+## Tests
 
 ```bash
-# Backend: 90 pytest tests (auth, roles, users, sections, students, attendance, timetable, audit, enhancements, live demo, matching, real face models)
+# Backend: 114 tests (auth, roles, CRUD, imports, attendance, matching, demo,
+# hosted-secret checks, health, real YuNet + SFace models)
 cd backend
 pip install -r requirements-test.txt
 ruff check .
 pytest -q
 python scripts/evaluate_faces.py      # accuracy check on the photos in test/
 
-# Frontend: 39 Vitest + React Testing Library tests (6 files: Login, PrivateRoute, sessionManager, AuthContext demo flow, demo hosting, Enhancements)
+# Frontend: 41 tests (Vitest + React Testing Library)
 cd frontend
 npm run lint
 npm test
+
+# End-to-end, from the project root: starts its own throwaway backend and frontend
+npm install
+npx playwright install chromium
+npx playwright test --project=chromium
 ```
 
-Backend tests use an in-memory SQLite database. Most stub the face service, and `test_face_service.py` runs the real YuNet + SFace models on a photo from `test/`. CI runs all of this, plus Prettier and `npm run build`, on every push and pull request.
+Backend tests use an in-memory SQLite database; most stub the face service, and `test_face_service.py` runs the real models on a photo from `test/`. The Playwright suite never touches a real database. CI runs ruff, pytest, ESLint, Prettier, Vitest and the production build on every push and pull request.
 
-## Deployment (free)
+## Known limitations
 
-| Part | Host | Free tier notes |
-|---|---|---|
-| Frontend | **Vercel** | Static React build over HTTPS, which the webcam needs |
-| Backend | **Render** free web service | 512 MB RAM; this backend peaks at about 250 MB. Sleeps after 15 min idle, and the first request then takes about a minute |
-| Database | **Neon** free Postgres | 1 GB storage; data survives backend restarts |
+- **E-mail needs SMTP settings.** Without `SMTP_*`, present/absent notices and password-reset codes are written to the server log instead of sent. Render's free plan may block outbound SMTP.
+- **The free backend sleeps** after 15 minutes idle; the first request then takes about a minute (the keep-alive job above prevents this).
+- **Recognition needs decent light and faces at least about 48 px tall.** Smaller faces get a stricter threshold and a *"Too far - move closer"* label rather than a guess.
+- The demo's sample class photo is AI-generated and its five students are enrolled from that same photo, so their confidence scores look higher than in a real classroom.
 
-**1. Database: Neon (recommended) or Supabase**
-1. Sign up at [neon.com](https://neon.com) and create a project (pick the region closest to your Render region).
-2. Copy the **connection string** (`postgresql://...neon.tech/neondb?sslmode=require`).
+## Access control
 
-Using Supabase instead? In **Connect**, copy the **Session pooler** string (`postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`). Don't use the "Direct connection": it is IPv6-only and Render can't reach it.
+Login returns a JWT (30 minutes for normal accounts, one day for demo accounts). The frontend keeps a session per role in `localStorage` and sends `Authorization: Bearer <token>` on every request; an expired token returns you to the login page. Hosted, the server refuses to start without a real `SECRET_KEY`.
 
-**2. Backend: Render**
-1. On [render.com](https://render.com), choose **New → Blueprint** and connect this repo. Render reads [`render.yaml`](render.yaml).
-2. When asked, paste `DATABASE_URL` (from Neon), choose an `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (you can fill this in after step 3 and redeploy). `SECRET_KEY` is generated for you.
-3. Deploy, then open `https://<your-service>.onrender.com/docs` to check it's running.
+| Who | Can do |
+|---|---|
+| Not logged in | Landing and login pages; `POST /auth/token`, `/auth/demo-login` (demo on), `/auth/request-otp`, `/auth/reset-password-otp`; `GET /health`, `/health/db` |
+| Student | Only their own attendance, subject summary, sessions and requests |
+| Faculty | Sessions, recognition, overrides, reports and requests **for their assigned sections only** |
+| Admin | Everything: students, faces, sections, faculty, timetable, analytics, audit log |
+| Demo accounts | Read only: the backend refuses every change from an `is_demo` account |
 
-To set it up by hand instead: **New → Web Service**, Root Directory `backend`, Build Command `pip install -r requirements.txt && alembic upgrade head && python app/create_initial_data.py`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and the same environment variables plus `PYTHON_VERSION=3.11.9`.
-
-**3. Frontend: Vercel**
-1. On [vercel.com](https://vercel.com), choose **Add New → Project** and import this repo.
-2. Set **Root Directory** to `frontend` (Vercel detects Vite), and add the environment variable `VITE_API_URL=https://<your-service>.onrender.com`.
-3. Deploy. `frontend/vercel.json` already rewrites all routes to `index.html`, so refreshing `/admin` or `/faculty` works.
-4. Put the Vercel URL in this README's **Live demo** line, in the repo's **About → Website** field, and in Render's `CORS_ORIGINS`.
-
-> Before a demo, open the backend URL once so Render wakes it up.
-
-**4. Live demo**
-
-The **Try the live demo** buttons sign visitors in to three real, read-only demo accounts (Admin, Faculty, Student). The backend refuses every change they try. Demo Faculty can press **Try on sample class photo** to run the real YuNet + SFace models on an AI-generated class photo: names and boxes appear, and nothing is saved.
-
-1. On the Render service set `DEMO_MODE=true`. `CRON_SECRET` is generated by the Blueprint (or set it to a long random value: `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Then **Manual Deploy → Deploy latest commit**. The build creates the demo data (`python -m app.demo.seed`).
-   Only turn the demo on for a deployment without real student data: the demo admin can read everything in the database. Your own `admin` login keeps working alongside the demo.
-2. On [cron-job.org](https://cron-job.org) (free), create two jobs:
-   - **Daily refresh** — `POST https://<your-service>.onrender.com/demo/refresh`, once a day (e.g. 00:05 Asia/Kolkata), with request header `Authorization: Bearer <your CRON_SECRET>`. It rebuilds the demo class with four weeks of attendance ending yesterday.
-   - **Keep awake** — `GET https://<your-service>.onrender.com/health` every 10 minutes (it skips the database, so a free Neon database can still sleep), so visitors don't wait a minute for the free server to wake. One always-on service fits in Render's 750 free hours a month.
-
-**5. Check it (2 minutes)**
-1. `https://<your-service>.onrender.com/docs` opens.
-2. On the Vercel site, click **Try the live demo → Admin**, then switch to **Faculty** and **Student** from the banner; each shows data.
-3. As Faculty, press **Try on sample class photo**: five names appear.
-4. Try any change (for example, add a section): you see the read-only message.
-5. In cron-job.org, run the refresh job once by hand: it should report status 200.
-
-The five demo students are enrolled from the same AI photo the sample button uses, so their confidence scores look higher than in a real classroom.
-
-## Folder Structure
-
-```
-classglance/
-├── .github/workflows/ci.yml   # Lint, test and build on push / PR
-├── backend/
-│   ├── app/
-│   │   ├── api/               # auth, users, sections, students, attendance, timetable, audit, deps
-│   │   ├── core/              # config (.env), database, security (JWT, hashing)
-│   │   ├── models/            # SQLAlchemy models
-│   │   ├── schemas/           # Pydantic schemas
-│   │   ├── ml_models/         # YuNet + SFace ONNX models
-│   │   ├── services/          # face_recognition, embeddings, liveness, spreadsheet, audit, email
-│   │   ├── create_initial_data.py
-│   │   ├── init_db.py
-│   │   └── main.py            # FastAPI app, CORS, routers
-│   ├── alembic/               # Database migrations
-│   ├── scripts/               # evaluate_faces.py accuracy check
-│   ├── tests/                 # pytest suite
-│   ├── .env.example
-│   ├── requirements.txt
-│   ├── requirements-test.txt
-│   └── ruff.toml
-├── frontend/
-│   ├── src/
-│   │   ├── __tests__/         # Vitest + RTL tests
-│   │   ├── api/               # Axios client with JWT + read-only demo adapter
-│   │   ├── components/        # layout, common (DemoRolePicker, AnalyticsView), PrivateRoute
-│   │   ├── context/           # AuthContext (multi-role + demo sessions)
-│   │   ├── features/          # Role-specific tabs & dialogs (admin, faculty, student)
-│   │   ├── pages/             # Landing, Login, Admin, Faculty, Student dashboards
-│   │   ├── styles/
-│   │   └── utils/             # sessionManager.js, demoData.js, csvDownload.js, dateRange.js
-│   ├── .env.example
-│   ├── vercel.json
-│   └── package.json
-├── docs/
-│   ├── HOW_IT_WORKS.md        # Pipeline, matching rules, accuracy results
-│   └── PROJECT_MEMORY.md      # Concise feature & file map for fast session onboarding
-├── samples/                   # Quick-start + full-class (106 students) import files, faces.zip, invalid/ test files
-├── render.yaml                # Render Blueprint for the backend
-├── test/                      # Sample group photos for the accuracy check
-├── PRD                        # Product requirements document
-└── LICENSE
-```
-
-## Future Improvements
-
-- **RTSP / IP classroom camera streams:** Support network CCTV/IP streams in addition to browser webcams.
-- **Automated defaulter digests:** Scheduled weekly e-mail summaries to HODs/parents for students below the attendance threshold.
-- **Bundle optimization:** Reduce remaining MUI/chart vendor chunk sizes below 500 kB (dashboards are already lazy-loaded).
+These rules are enforced in `backend/app/api/deps.py` and on each route in `backend/app/api/`.
 
 ## Author
 
-**Ayyappa Reddy Nandipati**, Full Stack Developer · ServiceNow CSA & CAD
-[Portfolio](https://ayyappareddy.vercel.app) · [LinkedIn](https://www.linkedin.com/in/ayyappareddyn) · [ayyappareddynandipati@gmail.com](mailto:ayyappareddynandipati@gmail.com)
+**Ayyappa Reddy Nandipati** – [Portfolio](https://ayyappareddy.vercel.app) · [LinkedIn](https://www.linkedin.com/in/ayyappareddynandipati/)
 
 Licensed under the [MIT License](LICENSE).

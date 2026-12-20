@@ -2,7 +2,7 @@
 # On render.com: New -> Blueprint -> pick this repo. Render will ask for the values marked sync: false.
 services:
   - type: web
-    name: smartattend-api
+    name: classglance
     runtime: python
     plan: free
     rootDir: backend

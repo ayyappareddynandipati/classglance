@@ -331,6 +331,55 @@ describe('Enhanced Dashboards', () => {
         expect(screen.getAllByRole('link', { name: /sign in/i }).length).toBeGreaterThanOrEqual(2);
     });
 
+    it('Landing header and footer link home, the source code, the author and the demo', () => {
+        useAuth.mockReturnValue({ user: null });
+
+        render(
+            <MemoryRouter>
+                <Landing />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole('link', { name: /ClassGlance home/i })).toHaveAttribute('href', '/');
+        const repo = 'https://github.com/ayyappareddynandipati/classglance';
+        const githubLinks = screen.getAllByRole('link', { name: /source code on GitHub/i });
+        expect(githubLinks.length).toBe(2);
+        githubLinks.forEach((link) => {
+            expect(link).toHaveAttribute('href', repo);
+            expect(link).toHaveAttribute('target', '_blank');
+            expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+        });
+        expect(screen.getByRole('link', { name: /LinkedIn/i })).toHaveAttribute(
+            'href',
+            'https://www.linkedin.com/in/ayyappareddynandipati/',
+        );
+        expect(screen.getByRole('link', { name: /Portfolio/i })).toHaveAttribute(
+            'href',
+            'https://ayyappareddy.vercel.app',
+        );
+        expect(screen.getByRole('link', { name: /API docs/i })).toHaveAttribute(
+            'href',
+            'https://classglance-xtby.onrender.com/docs',
+        );
+        expect(screen.getByText(/Built by Ayyappa Reddy Nandipati/i)).toBeInTheDocument();
+        expect(screen.getByText(/MIT License/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Try the live demo/i })).toHaveAttribute('href', '#try-demo');
+        expect(document.getElementById('try-demo')).not.toBeNull();
+    });
+
+    it('Landing hides the closing demo button for a signed-in user', () => {
+        useAuth.mockReturnValue({ user: { username: 'admin', role: 'admin' } });
+
+        render(
+            <MemoryRouter>
+                <Landing />
+            </MemoryRouter>,
+        );
+
+        expect(screen.queryByRole('link', { name: /Try the live demo/i })).toBeNull();
+        expect(screen.getAllByRole('link', { name: /Open Dashboard/i }).length).toBeGreaterThanOrEqual(2);
+    });
+
     it('AdminDashboard loads Timetable and Audit Log tabs', async () => {
         useAuth.mockReturnValue({ user: { username: 'admin', role: 'admin' }, logoutAll: vi.fn() });
         api.get.mockImplementation((url) => {
