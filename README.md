@@ -164,7 +164,7 @@ On the test photos the new pipeline found 61 faces (the old DeepFace version fou
 ## Testing
 
 ```bash
-# Backend: 80 pytest tests (auth, roles, users, sections, students, attendance, timetable, audit, enhancements, live demo, matching, real face models)
+# Backend: 86 pytest tests (auth, roles, users, sections, students, attendance, timetable, audit, enhancements, live demo, matching, real face models)
 cd backend
 pip install -r requirements-test.txt
 ruff check .
