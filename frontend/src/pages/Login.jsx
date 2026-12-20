@@ -1,0 +1,512 @@
+import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import api from '../api/axios';
+import {
+    Box,
+    Button,
+    TextField,
+    Typography,
+    Alert,
+    Paper,
+    InputAdornment,
+    IconButton,
+    CircularProgress,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+} from '@mui/material';
+import { Visibility, VisibilityOff } from '@mui/icons-material';
+import ChangePassword from '../components/ChangePassword';
+import BrandMark from '../components/common/BrandMark';
+import DemoRolePicker from '../components/common/DemoRolePicker';
+
+const SAMPLE_DETECTIONS = [
+    { roll: 'CS24012', name: 'Ananya Rao', score: '0.84', left: '14%', top: '22%', width: '24%', height: '48%' },
+    { roll: 'CS24019', name: 'Karthik M', score: '0.79', left: '54%', top: '26%', width: '22%', height: '44%' },
+];
+
+const Login = () => {
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [showPasswordChange, setShowPasswordChange] = useState(false);
+    const [, setFirstLogin] = useState(false);
+    const [forgotOpen, setForgotOpen] = useState(false);
+    const [otpStep, setOtpStep] = useState('request');
+    const [otpForm, setOtpForm] = useState({ username: '', email: '', otp: '', new_password: '' });
+    const [otpNotice, setOtpNotice] = useState('');
+    const [otpError, setOtpError] = useState('');
+    const [otpLoading, setOtpLoading] = useState(false);
+    const { login, logout } = useAuth();
+    const navigate = useNavigate();
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError('');
+        setLoading(true);
+
+        try {
+            const result = await login(username, password);
+            if (result.success) {
+                const role = result.role;
+                const firstLoginFlag = Boolean(result.first_login);
+
+                if (firstLoginFlag) {
+                    setFirstLogin(true);
+                    setShowPasswordChange(true);
+                } else {
+                    navigateByRole(role);
+                }
+            } else {
+                setError('Invalid username or password');
+                const form = document.getElementById('login-form');
+                form?.classList.add('animate-shake');
+                setTimeout(() => form?.classList.remove('animate-shake'), 400);
+            }
+        } catch {
+            setError('An error occurred. Please try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const navigateByRole = (role) => {
+        if (role === 'admin') navigate('/admin');
+        else if (role === 'faculty') navigate('/faculty');
+        else if (role === 'student') navigate('/student');
+        else navigate('/');
+    };
+
+    const handlePasswordChangeSuccess = () => {
+        setShowPasswordChange(false);
+        alert('Password changed successfully! Please login again with your new password.');
+        logout();
+        setUsername('');
+        setPassword('');
+        setFirstLogin(false);
+    };
+
+    const openForgotPasswordDialog = () => {
+        setOtpStep('request');
+        setOtpForm({ username: username || '', email: '', otp: '', new_password: '' });
+        setOtpNotice('');
+        setOtpError('');
+        setForgotOpen(true);
+    };
+
+    const closeForgotPasswordDialog = () => {
+        setForgotOpen(false);
+    };
+
+    const handleRequestOtp = async () => {
+        setOtpError('');
+        setOtpNotice('');
+        if (!otpForm.username.trim() || !otpForm.email.trim()) {
+            setOtpError('Enter both username and registered email');
+            return;
+        }
+        setOtpLoading(true);
+        try {
+            const res = await api.post('/auth/request-otp', {
+                username: otpForm.username.trim(),
+                email: otpForm.email.trim(),
+            });
+            setOtpNotice(res.data?.message || 'OTP sent if the username and email match.');
+            setOtpStep('confirm');
+        } catch (err) {
+            setOtpError(err.response?.data?.detail || 'Failed to send OTP');
+        } finally {
+            setOtpLoading(false);
+        }
+    };
+
+    const handleResetWithOtp = async () => {
+        setOtpError('');
+        setOtpNotice('');
+        if (!otpForm.otp.trim() || otpForm.new_password.length < 6) {
+            setOtpError('Enter the 6-digit OTP and a new password (at least 6 characters)');
+            return;
+        }
+        setOtpLoading(true);
+        try {
+            await api.post('/auth/reset-password-otp', {
+                username: otpForm.username.trim(),
+                otp: otpForm.otp.trim(),
+                new_password: otpForm.new_password,
+            });
+            setForgotOpen(false);
+            alert('Password reset successfully. Sign in with your new password.');
+        } catch (err) {
+            setOtpError(err.response?.data?.detail || 'Invalid or expired OTP');
+        } finally {
+            setOtpLoading(false);
+        }
+    };
+
+    return (
+        <Box
+            sx={{
+                minHeight: '100vh',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: 'background.default',
+                px: { xs: 2, sm: 4 },
+                py: 4,
+            }}
+        >
+            <Box
+                sx={{
+                    width: '100%',
+                    maxWidth: 1120,
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', md: '1.15fr 0.85fr' },
+                    gap: { xs: 4, md: 8 },
+                    alignItems: 'center',
+                }}
+            >
+                {/* Left Column: Product Overview + Optical Frame Preview */}
+                <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', gap: 3 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <BrandMark size={22} color="#1d4ed8" />
+                        <Typography variant="h6" sx={{ fontWeight: 500, color: 'text.primary' }}>
+                            ClassGlance
+                        </Typography>
+                    </Box>
+
+                    <Box>
+                        <Typography
+                            variant="h1"
+                            sx={{
+                                fontSize: '2.5rem',
+                                fontWeight: 500,
+                                color: 'text.primary',
+                                letterSpacing: '-0.025em',
+                                lineHeight: 1.12,
+                                mb: 1.5,
+                            }}
+                        >
+                            Classroom attendance from a single frame
+                        </Typography>
+                        <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 460 }}>
+                            Detect and match enrolled students in one pass, with section-scoped sessions and CSV or
+                            Excel reports.
+                        </Typography>
+                    </Box>
+
+                    {/* Optical Viewfinder Preview */}
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            p: 2,
+                            borderRadius: '16px',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            backgroundColor: 'background.paper',
+                        }}
+                    >
+                        <Box
+                            sx={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                mb: 1.5,
+                            }}
+                        >
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Box
+                                    sx={{
+                                        width: 8,
+                                        height: 8,
+                                        borderRadius: '50%',
+                                        backgroundColor: 'success.main',
+                                    }}
+                                />
+                                <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>
+                                    CSE-A · Morning Lecture
+                                </Typography>
+                            </Box>
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    fontFamily: "'IBM Plex Mono', monospace",
+                                    color: 'text.secondary',
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
+                            >
+                                YuNet + SFace
+                            </Typography>
+                        </Box>
+
+                        <Box
+                            sx={{
+                                position: 'relative',
+                                height: 196,
+                                borderRadius: '8px',
+                                backgroundColor: '#14161a',
+                                overflow: 'hidden',
+                                border: '1px solid rgba(23, 23, 23, 0.12)',
+                            }}
+                        >
+                            {SAMPLE_DETECTIONS.map((det) => (
+                                <Box
+                                    key={det.roll}
+                                    sx={{
+                                        position: 'absolute',
+                                        left: det.left,
+                                        top: det.top,
+                                        width: det.width,
+                                        height: det.height,
+                                    }}
+                                >
+                                    {/* Corner-bracket reticle signature */}
+                                    <Box
+                                        sx={{
+                                            position: 'absolute',
+                                            inset: 0,
+                                            background: `
+                                                linear-gradient(#22c55e, #22c55e) 0 0 / 12px 2px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 0 0 / 2px 12px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 100% 0 / 12px 2px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 100% 0 / 2px 12px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 0 100% / 12px 2px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 0 100% / 2px 12px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 100% 100% / 12px 2px no-repeat,
+                                                linear-gradient(#22c55e, #22c55e) 100% 100% / 2px 12px no-repeat
+                                            `,
+                                        }}
+                                    />
+                                    <Box
+                                        sx={{
+                                            position: 'absolute',
+                                            top: -22,
+                                            left: 0,
+                                            px: 1,
+                                            py: 0.25,
+                                            borderRadius: '4px',
+                                            backgroundColor: '#16a34a',
+                                            color: '#ffffff',
+                                            fontSize: '0.6875rem',
+                                            fontFamily: "'IBM Plex Mono', monospace",
+                                            whiteSpace: 'nowrap',
+                                            fontVariantNumeric: 'tabular-nums',
+                                        }}
+                                    >
+                                        {det.roll} · {det.score}
+                                    </Box>
+                                </Box>
+                            ))}
+
+                            <Box
+                                sx={{
+                                    position: 'absolute',
+                                    bottom: 12,
+                                    left: 12,
+                                    right: 12,
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    color: 'rgba(255, 255, 255, 0.72)',
+                                    fontSize: '0.75rem',
+                                    fontFamily: "'IBM Plex Mono', monospace",
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
+                            >
+                                <span>2 faces matched</span>
+                                <span>0.18 s / frame</span>
+                            </Box>
+                        </Box>
+                    </Paper>
+                </Box>
+
+                {/* Right Column: Sign-in Card */}
+                <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            p: { xs: 3, sm: 4 },
+                            width: '100%',
+                            maxWidth: 420,
+                            borderRadius: '16px',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            backgroundColor: 'background.paper',
+                            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.06)',
+                        }}
+                    >
+                        <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>
+                            <BrandMark size={20} color="#1d4ed8" />
+                            <Typography variant="h6" sx={{ fontWeight: 500 }}>
+                                ClassGlance
+                            </Typography>
+                        </Box>
+
+                        <Box sx={{ mb: 3 }}>
+                            <Typography variant="h3" sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}>
+                                Sign in to ClassGlance
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                                Enter your institute credentials
+                            </Typography>
+                        </Box>
+
+                        {error && (
+                            <Alert severity="error" sx={{ mb: 2.5, borderRadius: '8px' }}>
+                                {error}
+                            </Alert>
+                        )}
+
+                        <Box
+                            id="login-form"
+                            component="form"
+                            onSubmit={handleSubmit}
+                            sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
+                        >
+                            <TextField
+                                label="Username"
+                                variant="outlined"
+                                fullWidth
+                                required
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                autoFocus
+                                disabled={loading}
+                            />
+
+                            <TextField
+                                label="Password"
+                                variant="outlined"
+                                type={showPassword ? 'text' : 'password'}
+                                fullWidth
+                                required
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                disabled={loading}
+                                InputProps={{
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <IconButton
+                                                onClick={() => setShowPassword(!showPassword)}
+                                                edge="end"
+                                                disabled={loading}
+                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                            >
+                                                {showPassword ? (
+                                                    <VisibilityOff sx={{ fontSize: 18 }} />
+                                                ) : (
+                                                    <Visibility sx={{ fontSize: 18 }} />
+                                                )}
+                                            </IconButton>
+                                        </InputAdornment>
+                                    ),
+                                }}
+                            />
+
+                            <Button
+                                type="submit"
+                                variant="contained"
+                                size="large"
+                                fullWidth
+                                disabled={loading}
+                                startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}
+                                sx={{ mt: 1 }}
+                            >
+                                {loading ? 'Signing in...' : 'Sign In'}
+                            </Button>
+
+                            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                <Button
+                                    size="small"
+                                    onClick={openForgotPasswordDialog}
+                                    disabled={loading}
+                                    sx={{ color: 'text.secondary', fontWeight: 400 }}
+                                >
+                                    Forgot Password?
+                                </Button>
+                            </Box>
+                        </Box>
+
+                        <DemoRolePicker variant="light" />
+                    </Paper>
+                </Box>
+            </Box>
+
+            <Dialog open={forgotOpen} onClose={closeForgotPasswordDialog} maxWidth="xs" fullWidth>
+                <DialogTitle sx={{ fontWeight: 500 }}>Reset Password via OTP</DialogTitle>
+                <DialogContent>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+                        {otpError && <Alert severity="error">{otpError}</Alert>}
+                        {otpNotice && <Alert severity="info">{otpNotice}</Alert>}
+                        {otpStep === 'request' ? (
+                            <>
+                                <Typography variant="body2" color="text.secondary">
+                                    Enter your username and registered e-mail to receive a 6-digit OTP. If you do not
+                                    have an e-mail on file, contact an administrator.
+                                </Typography>
+                                <TextField
+                                    label="Username"
+                                    fullWidth
+                                    value={otpForm.username}
+                                    onChange={(e) => setOtpForm({ ...otpForm, username: e.target.value })}
+                                    disabled={otpLoading}
+                                />
+                                <TextField
+                                    label="Registered Email"
+                                    type="email"
+                                    fullWidth
+                                    value={otpForm.email}
+                                    onChange={(e) => setOtpForm({ ...otpForm, email: e.target.value })}
+                                    disabled={otpLoading}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <TextField
+                                    label="6-digit OTP"
+                                    fullWidth
+                                    value={otpForm.otp}
+                                    onChange={(e) => setOtpForm({ ...otpForm, otp: e.target.value })}
+                                    disabled={otpLoading}
+                                />
+                                <TextField
+                                    label="New Password"
+                                    type="password"
+                                    fullWidth
+                                    value={otpForm.new_password}
+                                    onChange={(e) => setOtpForm({ ...otpForm, new_password: e.target.value })}
+                                    disabled={otpLoading}
+                                />
+                            </>
+                        )}
+                    </Box>
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button onClick={closeForgotPasswordDialog} disabled={otpLoading}>
+                        Cancel
+                    </Button>
+                    {otpStep === 'request' ? (
+                        <Button variant="contained" onClick={handleRequestOtp} disabled={otpLoading}>
+                            {otpLoading ? 'Sending...' : 'Send OTP'}
+                        </Button>
+                    ) : (
+                        <>
+                            <Button onClick={() => setOtpStep('request')} disabled={otpLoading}>
+                                Back
+                            </Button>
+                            <Button variant="contained" onClick={handleResetWithOtp} disabled={otpLoading}>
+                                {otpLoading ? 'Resetting...' : 'Reset Password'}
+                            </Button>
+                        </>
+                    )}
+                </DialogActions>
+            </Dialog>
+
+            <ChangePassword open={showPasswordChange} onClose={() => {}} onSuccess={handlePasswordChangeSuccess} />
+        </Box>
+    );
+};
+
+export default Login;

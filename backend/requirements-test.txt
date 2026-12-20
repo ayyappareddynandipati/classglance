@@ -1,0 +1,6 @@
+# Everything the app needs, plus test and lint tools.
+-r requirements.txt
+httpx
+pillow  # test_face_service.py reads the .avif test photo when OpenCV cannot
+pytest
+ruff

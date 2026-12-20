@@ -1,0 +1,298 @@
+import secrets
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from ..api import deps
+from ..core.database import get_db
+from ..core.security import get_password_hash
+from ..models.models import FacultySection, Section, User
+from ..schemas.users import (
+    AdminPasswordReset,
+    FacultySectionsUpdate,
+    PasswordChange,
+    UserCreate,
+    UserResponse,
+)
+from ..services.audit import record_audit
+from ..services.spreadsheet import cell_str, read_uploaded_spreadsheet
+
+router = APIRouter()
+
+
+def _validate_section_ids(db: Session, section_ids: List[int]) -> List[int]:
+    unique_ids = list(dict.fromkeys(section_ids))
+    if not unique_ids:
+        return []
+    existing = {row[0] for row in db.query(Section.id).filter(Section.id.in_(unique_ids)).all()}
+    missing = [sid for sid in unique_ids if sid not in existing]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"Section(s) not found: {missing}")
+    return unique_ids
+
+
+def _serialize_user(user: User) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        full_name=user.full_name,
+        email=user.email,
+        section_ids=[fs.section_id for fs in user.faculty_sections],
+    )
+
+
+@router.post("/", response_model=UserResponse)
+def create_user(
+    user: UserCreate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin),
+):
+    username = (user.username or "").strip()
+    if not username:
+        raise HTTPException(status_code=400, detail="Username is required")
+    if not user.password:
+        raise HTTPException(status_code=400, detail="Password is required")
+
+    db_user = db.query(User).filter(User.username == username).first()
+    if db_user:
+        raise HTTPException(status_code=400, detail="Username already registered")
+
+    valid_section_ids = _validate_section_ids(db, user.section_ids) if user.role == "faculty" else []
+
+    hashed_password = get_password_hash(user.password)
+    full_name = (user.full_name or "").strip() or None
+    email = (user.email or "").strip() or None
+    db_user = User(
+        username=username,
+        hashed_password=hashed_password,
+        role=user.role,
+        full_name=full_name,
+        email=email,
+    )
+    db.add(db_user)
+    db.flush()
+    for section_id in valid_section_ids:
+        db.add(FacultySection(user_id=db_user.id, section_id=section_id))
+    db.commit()
+    db.refresh(db_user)
+    return _serialize_user(db_user)
+
+
+@router.post("/import")
+async def import_users(
+    file: UploadFile = File(...),
+    default_password: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin),
+):
+    """Bulk import faculty/admin accounts from a CSV or Excel (.xlsx/.xls) file."""
+    df = await read_uploaded_spreadsheet(file, required_any_of=[("username",)])
+    fallback_password = (default_password or "").strip()
+
+    sections_by_name = {s.name.strip().lower(): s for s in db.query(Section).all()}
+    existing_usernames = {u[0].strip().lower() for u in db.query(User.username).all()}
+
+    created = []
+    errors = []
+
+    for idx, row in df.iterrows():
+        row_num = int(idx) + 2
+        username = cell_str(row, df.columns, "username")
+        full_name = cell_str(row, df.columns, "full_name", "name") or None
+        raw_role = (cell_str(row, df.columns, "role") or "faculty").lower()
+        email = cell_str(row, df.columns, "email") or None
+        raw_password = cell_str(row, df.columns, "password")
+        raw_sections = cell_str(row, df.columns, "sections", "section", "section_names", "assigned_sections")
+
+        if not username:
+            errors.append(f"Row {row_num}: missing username")
+            continue
+        if raw_role not in {"faculty", "admin"}:
+            errors.append(f"Row {row_num} ({username}): invalid role '{raw_role}' (use faculty or admin)")
+            continue
+        if username.lower() in existing_usernames:
+            errors.append(f"Row {row_num} ({username}): username already exists")
+            continue
+
+        assigned_sections: List[Section] = []
+        missing_section = None
+        if raw_role == "faculty" and raw_sections and raw_sections.lower() not in {"all", "all sections"}:
+            tokens = [part.strip() for part in raw_sections.replace(";", ",").split(",") if part.strip()]
+            seen_ids = set()
+            for token in tokens:
+                sec = sections_by_name.get(token.lower())
+                if not sec:
+                    missing_section = token
+                    break
+                if sec.id not in seen_ids:
+                    seen_ids.add(sec.id)
+                    assigned_sections.append(sec)
+
+        if missing_section:
+            errors.append(f"Row {row_num} ({username}): section '{missing_section}' not found")
+            continue
+
+        initial_password = raw_password or fallback_password or secrets.token_urlsafe(8)
+        db_user = User(
+            username=username,
+            hashed_password=get_password_hash(initial_password),
+            role=raw_role,
+            full_name=full_name,
+            email=email,
+        )
+        db.add(db_user)
+        db.flush()
+        for sec in assigned_sections:
+            db.add(FacultySection(user_id=db_user.id, section_id=sec.id))
+
+        existing_usernames.add(username.lower())
+        created.append(
+            {
+                "id": db_user.id,
+                "username": db_user.username,
+                "full_name": db_user.full_name,
+                "role": db_user.role,
+                "email": db_user.email,
+                "section_ids": [sec.id for sec in assigned_sections],
+                "sections": [sec.name for sec in assigned_sections],
+                "password": initial_password,
+            }
+        )
+
+    db.commit()
+    record_audit(
+        db,
+        current_admin.username,
+        "bulk_user_import",
+        f"{len(created)} users",
+        f"skipped={len(errors)}",
+    )
+    return {
+        "message": f"Imported {len(created)} faculty/user account(s), skipped {len(errors)}",
+        "created_count": len(created),
+        "skipped_count": len(errors),
+        "created": created,
+        "errors": errors,
+    }
+
+
+@router.get("/", response_model=List[UserResponse])
+def read_users(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin),
+):
+    users = db.query(User).offset(skip).limit(limit).all()
+    return [_serialize_user(u) for u in users]
+
+
+@router.put("/{user_id}/sections", response_model=UserResponse)
+def update_faculty_sections(
+    user_id: int,
+    payload: FacultySectionsUpdate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin),
+):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target_user.role != "faculty":
+        raise HTTPException(status_code=400, detail="Section assignments are only supported for faculty accounts")
+
+    valid_section_ids = _validate_section_ids(db, payload.section_ids)
+    db.query(FacultySection).filter(FacultySection.user_id == target_user.id).delete()
+    for section_id in valid_section_ids:
+        db.add(FacultySection(user_id=target_user.id, section_id=section_id))
+    db.commit()
+    db.refresh(target_user)
+    section_names = (
+        [s.name for s in db.query(Section).filter(Section.id.in_(valid_section_ids)).all()]
+        if valid_section_ids
+        else []
+    )
+    target_label = f"{target_user.full_name} ({target_user.username})" if target_user.full_name else target_user.username
+    record_audit(
+        db,
+        current_admin.username,
+        "faculty_sections_updated",
+        target_label,
+        f"Sections: {', '.join(section_names) if section_names else 'All Sections'}",
+    )
+    return _serialize_user(target_user)
+
+@router.delete("/{user_id}")
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin)
+):
+    db_user = db.query(User).filter(User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if db_user.username == current_admin.username:
+        raise HTTPException(status_code=400, detail="Cannot delete your own admin account")
+    deleted_username = db_user.username
+    deleted_role = db_user.role
+    target_label = f"{db_user.full_name} ({deleted_username})" if db_user.full_name else deleted_username
+    db.delete(db_user)
+    db.commit()
+    record_audit(db, current_admin.username, "user_deleted", target_label, f"Role: {deleted_role}")
+    return {"message": "User deleted successfully"}
+
+
+@router.post("/change-password")
+def change_password(
+    password_data: PasswordChange,
+    current_user: User = Depends(deps.get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Change user password"""
+    from ..core.security import verify_password
+    
+    # Verify old password
+    if not verify_password(password_data.old_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect old password")
+    
+    # Update password
+    current_user.hashed_password = get_password_hash(password_data.new_password)
+    current_user.first_login = 0  # Mark as not first login
+    db.commit()
+    
+    return {"message": "Password changed successfully"}
+
+@router.post("/{user_id}/reset-password")
+def reset_user_password(
+    user_id: int,
+    payload: AdminPasswordReset,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(deps.get_current_active_admin)
+):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not payload.new_password:
+        raise HTTPException(status_code=400, detail="New password is required")
+
+    target_user.hashed_password = get_password_hash(payload.new_password)
+    target_user.first_login = 1 if payload.force_first_login else 0
+    db.commit()
+    target_label = f"{target_user.full_name} ({target_user.username})" if target_user.full_name else target_user.username
+    record_audit(
+        db,
+        current_admin.username,
+        "password_reset",
+        target_label,
+        "Temporary password (change required on next login)" if payload.force_first_login else "Password updated",
+    )
+
+    return {
+        "message": "Password reset successfully",
+        "user_id": target_user.id,
+        "username": target_user.username,
+        "role": target_user.role,
+        "first_login": bool(target_user.first_login),
+    }

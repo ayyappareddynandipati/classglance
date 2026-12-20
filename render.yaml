@@ -1,0 +1,28 @@
+# Render Blueprint for the ClassGlance backend (free plan).
+# On render.com: New -> Blueprint -> pick this repo. Render will ask for the values marked sync: false.
+services:
+  - type: web
+    name: smartattend-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    # With DEMO_MODE=true the build also (re)builds the read-only live demo data.
+    buildCommand: pip install -r requirements.txt && alembic upgrade head && python app/create_initial_data.py && if [ "$DEMO_MODE" = "true" ]; then python -m app.demo.seed; fi
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL # Neon connection string, e.g. postgresql://...neon.tech/neondb?sslmode=require
+        sync: false
+      - key: ADMIN_PASSWORD # password for the first "admin" login
+        sync: false
+      - key: CORS_ORIGINS # your Vercel URL, e.g. https://smartattend.vercel.app
+        sync: false
+      # Live demo. Only on a deployment used just for the demo: the demo admin can read everything.
+      - key: DEMO_MODE # "true" to turn on the one-click read-only demo; leave empty otherwise
+        sync: false
+      - key: DEMO_REFRESH_KEY # secret for the daily POST /demo/refresh call; leave empty to turn the route off
+        sync: false

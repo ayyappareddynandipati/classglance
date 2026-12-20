@@ -1,0 +1,5 @@
+section,faculty,subject,day_of_week,start_time,end_time
+3rd Year - CSE - A,prof_sharma,Data Structures,Monday,09:00,10:00
+3rd Year - CSE - A,prof_sharma,Algorithms,Wednesday,11:00,12:00
+3rd Year - CSE - B,prof_mehta,Database Systems,Tuesday,10:00,11:00
+3rd Year - CSE - B,prof_hod,Computer Networks,Thursday,14:00,15:00

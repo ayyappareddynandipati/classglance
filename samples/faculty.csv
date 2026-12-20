@@ -1,0 +1,4 @@
+username,full_name,password,email,sections
+prof_sharma,Dr. Rajesh Sharma,Faculty@123,sharma@example.com,3rd Year - CSE - A
+prof_mehta,Prof. Priya Mehta,Faculty@123,mehta@example.com,3rd Year - CSE - B
+prof_hod,Prof. Arvind Rao,Faculty@123,hod@example.com,"3rd Year - CSE - A, 3rd Year - CSE - B"
