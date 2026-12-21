@@ -321,8 +321,13 @@ def test_manual_attendance_subject_analytics_and_alerts(client, db, admin_header
 
 
 def test_liveness_verification_requires_frame_change(client, db, faculty_headers, monkeypatch):
+    from app.models.models import FacultySection, User
+
     section = Section(name="LIV-A", academic_year="2025-26")
     db.add(section)
+    db.commit()
+    teacher = db.query(User).filter(User.username == "teacher").first()
+    db.add(FacultySection(user_id=teacher.id, section_id=section.id))
     db.commit()
     student = Student(name="Live Stu", roll_number="R701", section_id=section.id)
     db.add(student)

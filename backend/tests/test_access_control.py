@@ -4,9 +4,15 @@ import cv2
 import numpy as np
 
 from app.api import attendance
-from app.models.models import AttendanceLog, Embedding, Section, Student
+from app.models.models import AttendanceLog, Embedding, FacultySection, Section, Student, User
 from app.services.embeddings import encode_embedding
 from tests.conftest import auth_header, make_user
+
+
+def _assign_faculty_section(db, section_id, username="teacher"):
+    faculty = db.query(User).filter(User.username == username).first()
+    db.add(FacultySection(user_id=faculty.id, section_id=section_id))
+    db.commit()
 
 
 def _student_headers(client, db):
@@ -39,7 +45,8 @@ def test_forgot_password_by_username_is_removed(client, db):
     assert res.status_code in (404, 405)
 
 
-def test_recognize_rejects_unreadable_image(client, faculty_headers):
+def test_recognize_rejects_unreadable_image(client, db, faculty_headers):
+    _assign_faculty_section(db, 1)
     res = client.post(
         "/attendance/recognize",
         data={"section_id": 1, "session_id": "s1"},
@@ -53,6 +60,7 @@ def test_recognize_marks_each_student_once(client, db, faculty_headers, monkeypa
     section = Section(name="IT-A", academic_year="2025-26")
     db.add(section)
     db.commit()
+    _assign_faculty_section(db, section.id)
     student = Student(name="Asha", roll_number="R1", section_id=section.id)
     db.add(student)
     db.commit()
@@ -78,6 +86,7 @@ def test_recognize_marks_each_student_once(client, db, faculty_headers, monkeypa
 
     statuses = [face["status"] for face in res.json()["faces"]]
     assert statuses == ["Identified", "Unknown", "Unknown"]
+    assert db.query(AttendanceLog).filter(AttendanceLog.session_id == "s1").count() == 1
 
 
 def test_faculty_with_zero_assigned_sections_gets_empty_set_not_unrestricted(db):
@@ -87,4 +96,3 @@ def test_faculty_with_zero_assigned_sections_gets_empty_set_not_unrestricted(db)
     assigned = get_faculty_assigned_section_ids(db, faculty)
     assert assigned == set()
     assert assigned is not None
-    assert db.query(AttendanceLog).filter(AttendanceLog.session_id == "s1").count() == 1
