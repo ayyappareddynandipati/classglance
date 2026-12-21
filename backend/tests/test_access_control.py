@@ -78,4 +78,13 @@ def test_recognize_marks_each_student_once(client, db, faculty_headers, monkeypa
 
     statuses = [face["status"] for face in res.json()["faces"]]
     assert statuses == ["Identified", "Unknown", "Unknown"]
+
+
+def test_faculty_with_zero_assigned_sections_gets_empty_set_not_unrestricted(db):
+    from app.api.deps import get_faculty_assigned_section_ids
+
+    faculty = make_user(db, "fac_unassigned", "fac-pass", "faculty")
+    assigned = get_faculty_assigned_section_ids(db, faculty)
+    assert assigned == set()
+    assert assigned is not None
     assert db.query(AttendanceLog).filter(AttendanceLog.session_id == "s1").count() == 1

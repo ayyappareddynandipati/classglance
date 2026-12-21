@@ -59,12 +59,12 @@ def get_current_staff(current_user: User = Depends(get_current_user)):
 
 
 def get_faculty_assigned_section_ids(db: Session, user: User) -> Optional[Set[int]]:
-    """Return assigned section IDs for restricted faculty, or None when unrestricted."""
+    """Return assigned section IDs for restricted faculty, or None for non-faculty roles."""
     if user.role != "faculty":
         return None
     rows = db.query(FacultySection.section_id).filter(FacultySection.user_id == user.id).all()
     if not rows:
-        return None
+        return set()
     return {row[0] for row in rows}
 
 
