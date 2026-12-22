@@ -210,6 +210,7 @@ samples/                       # example import files for every upload
 tests/e2e/                     # Playwright tests; start-backend.mjs runs a throwaway local database
 test/                          # group photos for the accuracy check
 render.yaml                    # Render Blueprint for the backend
+backend/vercel.json            # Vercel serverless config (backend/api/index.py)
 ```
 
 ## Backend API
