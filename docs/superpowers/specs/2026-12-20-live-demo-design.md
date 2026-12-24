@@ -16,7 +16,7 @@ read-only check in `middleware/auth.js`).
 
 ## Non-goals / anti-goals
 - No saving attendance from the demo (option C was rejected: visitors would corrupt the data).
-- No real people's faces in the demo (`test/` politician photos and `samples/faces.zip` stay out).
+- No real people's faces, in the demo or anywhere else in the project.
 - Never enable demo mode on a deployment that holds real data: the demo admin is a real admin
   role and can read everything in that database.
 - Nothing is pushed to GitHub; all work stays local.
@@ -49,8 +49,7 @@ read-only check in `middleware/auth.js`).
   and some audit log rows. Runnable as `python -m app.demo.seed`.
 - `POST /demo/refresh` with header `X-Demo-Key` (constant-time compare; 401 wrong key;
   409 if already running) calls `refresh_demo_data`.
-- The AI class photo (`test/Gemini_Generated_Image_sikz4psikz4psikz.png`, 5 faces) is copied,
-  re-encoded as a JPEG, into `backend/app/demo/` (for seeding) and `frontend/public/demo/`
+- The AI class photo (`test/class-photo.jpg`, 5 faces) is copied into `backend/app/demo/` (for seeding) and `frontend/public/demo/`
   (the sample photo the button sends).
 
 **Frontend**

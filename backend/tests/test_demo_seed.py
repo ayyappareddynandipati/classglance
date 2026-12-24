@@ -46,8 +46,8 @@ def test_refresh_creates_demo_world(db):
     assert [s.roll_number for s in students] == ["DEMO001", "DEMO002", "DEMO003", "DEMO004", "DEMO005"]
     assert all(len(s.embeddings) >= 1 for s in students)
 
-    aarav = next(s for s in students if s.name == "Aarav Sharma")
-    assert aarav.user_id == users["DEMO001"].id
+    karthik = next(s for s in students if s.name == "Karthik Selvam")
+    assert karthik.user_id == users["DEMO001"].id
     assert db.query(FacultySection).filter_by(user_id=users["demo_faculty"].id, section_id=section.id).count() == 1
     assert db.query(TimetableSlot).filter(TimetableSlot.section_id == section.id).count() >= 5
 

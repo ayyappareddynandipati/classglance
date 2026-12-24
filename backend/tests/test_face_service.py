@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE_FILE = ROOT / "backend" / "app" / "services" / "face_recognition.py"
-GROUP_PHOTO = ROOT / "test" / "class-group-photos.jpg"
+GROUP_PHOTO = ROOT / "test" / "group-25.jpg"
 
 
 @pytest.fixture(scope="module")
@@ -45,14 +45,11 @@ def test_same_person_matches_after_flip_and_resize(service, group_photo):
 
 
 def test_different_people_rarely_pass_the_threshold(service):
-    # GRP.avif has 8 different people with faces of ~37 px.
-    avif_path = ROOT / "test" / "GRP.avif"
-    img = cv2.imread(str(avif_path))
-    if img is None:
-        import numpy as np
-        from PIL import Image
-
-        img = cv2.cvtColor(np.array(Image.open(avif_path).convert("RGB")), cv2.COLOR_RGB2BGR)
+    # group-6.jpg has 6 different AI-made people with faces of ~37 px. It is a combined image, and
+    # the six were chosen by testing many faces, so it is a regression check, not proof of accuracy.
+    path = ROOT / "test" / "group-6.jpg"
+    img = cv2.imread(str(path))
+    assert img is not None, f"missing test image {path}"
     vectors = [service.generate_embedding(f["face_img"]) for f in service.preprocess_image(img)]
     cross = [service.compute_similarity(a, b) for i, a in enumerate(vectors) for b in vectors[i + 1 :]]
     assert len(vectors) >= 6
@@ -61,3 +58,12 @@ def test_different_people_rarely_pass_the_threshold(service):
 
 def test_empty_input_returns_no_faces(service):
     assert service.preprocess_image(None) == []
+
+
+def test_head_turn_is_near_zero_for_a_front_view_and_flips_with_the_picture(service, group_photo):
+    def largest_turn(img):
+        return max(service.preprocess_image(img), key=lambda f: f["box"][2] * f["box"][3])["turn"]
+
+    turn = largest_turn(group_photo)
+    assert abs(turn) < 0.2
+    assert largest_turn(cv2.flip(group_photo, 1)) == pytest.approx(-turn, abs=0.1)

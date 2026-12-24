@@ -73,13 +73,14 @@ class Embedding(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     student_id = Column(Integer, ForeignKey("students.id"))
-    embedding_vector = Column(LargeBinary) # Storing numpy array as bytes
+    embedding_vector = Column(LargeBinary) # see services/embeddings.py for the format
     created_at = Column(DateTime, default=now_ist)
 
     student = relationship("Student", back_populates="embeddings")
 
 class AttendanceLog(Base):
     __tablename__ = "attendance_logs"
+    __table_args__ = (UniqueConstraint("student_id", "session_id", name="uq_attendance_student_session"),)
 
     id = Column(Integer, primary_key=True, index=True)
     student_id = Column(Integer, ForeignKey("students.id"))
@@ -113,6 +114,16 @@ class PasswordResetOTP(Base):
     created_at = Column(DateTime, default=now_ist)
 
     user = relationship("User", back_populates="otp_requests")
+
+
+class AuthAttempt(Base):
+    """How many times something guessable was tried (see services/attempt_limit.py)."""
+
+    __tablename__ = "auth_attempts"
+
+    key = Column(String, primary_key=True)
+    count = Column(Integer, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
 
 
 class TimetableSlot(Base):

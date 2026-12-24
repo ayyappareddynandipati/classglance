@@ -3,7 +3,7 @@ export const READ_ONLY_DEMO_EVENT = 'classglance:read-only';
 
 // The three demo roles shown on the "Try the live demo" buttons.
 export const DEMO_ROLES = [
-    { role: 'admin', label: 'Admin', note: 'view all' },
+    { role: 'admin', label: 'Admin', note: 'view only' },
     { role: 'faculty', label: 'Faculty', note: 'live class' },
-    { role: 'student', label: 'Student', note: 'my attendance' },
+    { role: 'student', label: 'Student', note: 'my record' },
 ];

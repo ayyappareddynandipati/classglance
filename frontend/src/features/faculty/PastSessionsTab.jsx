@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 import { Download, Search as SearchIcon, Visibility } from '@mui/icons-material';
 import EmptyState from '../../components/common/EmptyState';
+import { formatDateTime } from '../../utils/formatDateTime';
 
 const PastSessionsTab = ({
     sections,
@@ -40,7 +41,7 @@ const PastSessionsTab = ({
     }, [pastSessions, subjectFilter]);
 
     return (
-        <Paper sx={{ p: 3, borderRadius: 3 }}>
+        <Paper sx={{ p: 3, borderRadius: '12px' }}>
             <Box
                 sx={{
                     display: 'flex',
@@ -136,16 +137,12 @@ const PastSessionsTab = ({
                         <TableBody>
                             {filteredSessions.map((sessionItem) => (
                                 <TableRow key={`${sessionItem.session_id}-${sessionItem.section_id}`} hover>
-                                    <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>
+                                    <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: '0.8125rem' }}>
                                         {sessionItem.session_id}
                                     </TableCell>
                                     <TableCell>{sessionItem.section_name}</TableCell>
                                     <TableCell>{sessionItem.subject || '—'}</TableCell>
-                                    <TableCell>
-                                        {sessionItem.started_at
-                                            ? new Date(sessionItem.started_at).toLocaleString()
-                                            : 'N/A'}
-                                    </TableCell>
+                                    <TableCell>{formatDateTime(sessionItem.started_at)}</TableCell>
                                     <TableCell>
                                         <Chip
                                             label={`${sessionItem.present_count} / ${sessionItem.total_students}`}

@@ -12,6 +12,7 @@ from app.models.models import FacultySection, User
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 READ_ONLY_MESSAGE = "This is a read-only demo. Changes are turned off."
+PASSWORD_CHANGE_MESSAGE = "Change your first password before you continue."
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # The only writes a demo user may make: ones that change nothing.
 DEMO_WRITE_ALLOWLIST = {("POST", "/attendance/demo-preview")}
@@ -21,7 +22,12 @@ class ReadOnlyDemoError(Exception):
     """A demo user tried to change something; main.py turns this into a 403 with readOnly: true."""
 
 
-def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+class PasswordChangeRequiredError(Exception):
+    """The first password is still in use; main.py turns this into a 403 with passwordChangeRequired: true."""
+
+
+def get_signed_in_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    """The user behind the token, even before the first password is changed. Only for changing it."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -39,6 +45,13 @@ def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: 
         raise credentials_exception
     if user.is_demo and request.method not in SAFE_METHODS and (request.method, request.url.path) not in DEMO_WRITE_ALLOWLIST:
         raise ReadOnlyDemoError()
+    return user
+
+
+def get_current_user(user: User = Depends(get_signed_in_user)):
+    """Every other route goes through here, so a first password opens nothing."""
+    if user.first_login:
+        raise PasswordChangeRequiredError()
     return user
 
 def get_current_active_admin(current_user: User = Depends(get_current_user)):

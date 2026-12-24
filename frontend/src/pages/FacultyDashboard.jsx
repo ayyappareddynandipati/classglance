@@ -58,8 +58,10 @@ import PastSessionsTab from '../features/faculty/PastSessionsTab';
 import FacultyAnalyticsTab from '../features/faculty/AnalyticsTab';
 import RequestsTab from '../features/faculty/RequestsTab';
 import SessionSummaryDialog from '../features/faculty/SessionSummaryDialog';
+import UnsureFaces from '../features/faculty/UnsureFaces';
 import { getLast30DaysRange } from '../utils/dateRange';
 import usePageTitle from '../hooks/usePageTitle';
+import { formatDateTime } from '../utils/formatDateTime';
 
 const getDefaultHistoryFilters = () => ({
     section_id: '',
@@ -88,6 +90,7 @@ const FacultyDashboard = () => {
     const [sessionId, setSessionId] = useState(null);
     const [logs, setLogs] = useState([]);
     const [detectedFaces, setDetectedFaces] = useState([]);
+    const [unsureFaces, setUnsureFaces] = useState([]); // [{ student, photo }] waiting for Yes or No
     const [sessionTime, setSessionTime] = useState(0);
     const [anchorEl, setAnchorEl] = useState(null);
     const [uploadedImageSrc, setUploadedImageSrc] = useState(null); // Added state for image preview
@@ -126,6 +129,7 @@ const FacultyDashboard = () => {
     const [timetableSlots, setTimetableSlots] = useState([]);
     const [requestsList, setRequestsList] = useState([]);
 
+    const rejectedStudentIdsRef = useRef(new Set()); // answered No in this session
     const webcamRef = useRef(null);
     const canvasRef = useRef(null);
     const uploadedImgRef = useRef(null);
@@ -238,6 +242,45 @@ const FacultyDashboard = () => {
         };
     }, [isSessionActive, uploadedImageSrc]);
 
+    const resetUnsureFaces = () => {
+        rejectedStudentIdsRef.current = new Set();
+        setUnsureFaces([]);
+    };
+
+    // Queue the faces the teacher should check. A question keeps its first picture, so the face
+    // cannot change just before the teacher clicks. Returns the faces without the ones already
+    // answered No.
+    const collectUnsureFaces = (faces, forSessionId) => {
+        const open = faces.map((face) =>
+            face.suggestion && rejectedStudentIdsRef.current.has(face.suggestion.student.id)
+                ? { ...face, suggestion: null }
+                : face,
+        );
+        if (isSessionActiveRef.current && sessionIdRef.current === forSessionId) {
+            setUnsureFaces((prev) => {
+                const asked = new Set(prev.map((item) => item.student.id));
+                const added = open
+                    .filter((face) => face.suggestion && !asked.has(face.suggestion.student.id))
+                    .map((face) => face.suggestion);
+                return added.length ? [...prev, ...added] : prev;
+            });
+        }
+        return open;
+    };
+
+    const removeUnsureFace = (student) =>
+        setUnsureFaces((prev) => prev.filter((item) => item.student.id !== student.id));
+
+    const confirmUnsureFace = async (student) => {
+        const saved = await handleManualMark(null, null, student.id, 'Present');
+        if (saved) removeUnsureFace(student);
+    };
+
+    const rejectUnsureFace = (student) => {
+        rejectedStudentIdsRef.current.add(student.id);
+        removeUnsureFace(student);
+    };
+
     const startSession = (overrideSectionId = null, overrideSubject = null) => {
         const sid = new Date().toISOString();
         if (overrideSectionId) {
@@ -256,6 +299,7 @@ const FacultyDashboard = () => {
         setLogs([]);
         setSidePanelView('attendance');
         setDetectedFaces([]);
+        resetUnsureFaces();
         setUploadedImageSrc(null);
         if (intervalRef.current) clearInterval(intervalRef.current);
         intervalRef.current = setInterval(captureAndSend, captureIntervalMs);
@@ -266,6 +310,7 @@ const FacultyDashboard = () => {
         setIsSessionActive(false);
         setUploadedImageSrc(null);
         setDetectedFaces([]);
+        resetUnsureFaces();
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
             intervalRef.current = null;
@@ -349,8 +394,9 @@ const FacultyDashboard = () => {
                         headers: { 'Content-Type': 'multipart/form-data' },
                     });
                     if (!isSessionActiveRef.current) return;
-                    setDetectedFaces(response.data.faces || []);
-                    drawBoundingBoxes(response.data.faces || []);
+                    const faces = collectUnsureFaces(response.data.faces || [], currentSessionId);
+                    setDetectedFaces(faces);
+                    drawBoundingBoxes(faces);
                     fetchLogs(currentSessionId);
                 } catch (error) {
                     console.error('Recognition failed', error);
@@ -435,6 +481,7 @@ const FacultyDashboard = () => {
             setIsSessionActive(true);
             setLogs([]);
             setDetectedFaces([]);
+            resetUnsureFaces();
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
                 intervalRef.current = null;
@@ -455,7 +502,7 @@ const FacultyDashboard = () => {
             const response = await api.post('/attendance/recognize', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
-            const faces = response.data.faces || [];
+            const faces = collectUnsureFaces(response.data.faces || [], currentSessionId);
             setDetectedFaces(faces);
 
             // Draw dummy bounding boxes based on the known image aspect.
@@ -481,6 +528,7 @@ const FacultyDashboard = () => {
         if (!sourceElement || !canvas) return;
 
         const ctx = canvas.getContext('2d');
+        if (!ctx) return;
         const cw = sourceElement.clientWidth || sourceElement.videoWidth || 640;
         const ch = sourceElement.clientHeight || sourceElement.videoHeight || 360;
         canvas.width = cw;
@@ -517,7 +565,11 @@ const FacultyDashboard = () => {
             const h = bh * scaleY;
 
             const color =
-                face.status === 'Identified' ? '#22c55e' : face.status === 'LivenessPending' ? '#d97706' : '#ef4444';
+                face.status === 'Identified'
+                    ? '#22c55e'
+                    : face.status === 'LivenessPending' || face.suggestion
+                      ? '#d97706'
+                      : '#ef4444';
             const corner = Math.max(10, Math.min(18, Math.min(w, h) * 0.22));
 
             ctx.strokeStyle = color;
@@ -542,9 +594,11 @@ const FacultyDashboard = () => {
                     ? `${face.name || face.student?.name || 'Unknown'}${face.roll_number || face.student?.roll_number ? ` (${face.roll_number || face.student?.roll_number})` : ''}`
                     : face.status === 'LivenessPending'
                       ? 'Blink or move slightly'
-                      : face.too_small
-                        ? 'Too far - move closer'
-                        : 'Unknown';
+                      : face.suggestion
+                        ? `Not sure: ${face.suggestion.student.name}?`
+                        : face.too_small
+                          ? 'Too far - move closer'
+                          : 'Unknown';
 
             ctx.font = '500 12px "IBM Plex Mono", monospace';
             const textWidth = ctx.measureText(faceLabel).width;
@@ -695,7 +749,7 @@ const FacultyDashboard = () => {
                 const res = await api.get(`/attendance/logs/${targetSessionId}`);
                 setHistorySessionLogs(res.data || []);
             }
-            setManualStudentId('');
+            if (!studentId) setManualStudentId('');
             return true;
         } catch (error) {
             alert(error.response?.data?.detail || 'Failed to update attendance');
@@ -809,7 +863,7 @@ const FacultyDashboard = () => {
             <PageHeader title="Attendance Session" subtitle="Real-time face recognition attendance tracking" />
 
             <Container maxWidth="xl" sx={{ py: 4 }}>
-                <Paper sx={{ mb: 3, borderRadius: 3 }}>
+                <Paper elevation={1} sx={{ mb: 3, borderRadius: '12px' }}>
                     <Tabs
                         value={activeTab}
                         onChange={handleTabChange}
@@ -1178,6 +1232,7 @@ const FacultyDashboard = () => {
                                             ref={webcamRef}
                                             audio={false}
                                             screenshotFormat="image/jpeg"
+                                            forceScreenshotSourceSize
                                             onUserMedia={refreshCameras}
                                             videoConstraints={
                                                 selectedCameraId && !selectedCameraId.startsWith('default')
@@ -1319,7 +1374,9 @@ const FacultyDashboard = () => {
                                                     label={
                                                         face.status === 'Identified'
                                                             ? `${face.name} (${face.roll_number}) · ${Math.round((face.confidence || 0) * 100)}%`
-                                                            : 'Unknown face'
+                                                            : face.suggestion
+                                                              ? `Not sure: ${face.suggestion.student.name}?`
+                                                              : 'Unknown face'
                                                     }
                                                 />
                                             ))}
@@ -1379,6 +1436,14 @@ const FacultyDashboard = () => {
                                         Download Excel
                                     </MenuItem>
                                 </Menu>
+
+                                <UnsureFaces
+                                    suggestions={unsureFaces.filter(
+                                        ({ student }) => !logs.some((log) => log.student_id === student.id),
+                                    )}
+                                    onYes={confirmUnsureFace}
+                                    onNo={rejectUnsureFace}
+                                />
 
                                 {sidePanelView === 'attendance' &&
                                     isSessionActive &&
@@ -1599,9 +1664,7 @@ const FacultyDashboard = () => {
                                                     }
                                                 />
                                             </TableCell>
-                                            <TableCell>
-                                                {log.timestamp ? new Date(log.timestamp).toLocaleString() : 'N/A'}
-                                            </TableCell>
+                                            <TableCell>{formatDateTime(log.timestamp)}</TableCell>
                                             <TableCell align="right">
                                                 <Select
                                                     size="small"

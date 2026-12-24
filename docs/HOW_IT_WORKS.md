@@ -32,7 +32,7 @@ There are three roles:
 ## 2. Enrolling a student
 
 1. The admin creates the student. The backend also creates a login whose username and first password are the roll number, and the student must change it on first login.
-2. The admin uploads or captures 3–5 photos of the student.
+2. The admin clicks Start and the camera takes 5 photos by itself: straight, one side, the other side, straight. Each picture is first checked by `POST /students/face-check`, which wants one clear face at least 90 px wide and measures the head turn from the eye and nose landmarks. Uploading or capturing 3–5 photos by hand also works.
 3. For each photo the backend finds the faces, keeps the **largest** one (the student), and turns it into an **embedding**.
 4. Only the embedding (128 numbers) is saved, not the photo. Each one is tagged with the model name (`sface-2021dec`), so embeddings from a different model are never compared with it by mistake.
 
@@ -79,6 +79,17 @@ A pair is accepted only above a threshold:
 
 Faces that are too small to match safely are returned with `too_small: true`, and the faculty screen shows *"Too far - move closer"*. It's better to leave a face Unknown and take another photo than to mark the wrong student present.
 
+### When the app is not sure
+
+A face that scores from **0.30** (`FACE_REVIEW_THRESHOLD`) up to its limit is not marked. The response carries a `suggestion` with the closest student and a small picture of the face, and the faculty screen asks *"Is this Ravi?"*.
+
+- **Yes** marks the student Present through the manual attendance route, so it is in the audit log.
+- **No** marks nobody, and that student is not suggested again in this session. An automatic match still works.
+- A student who already has a record for the session, or whose face is matched elsewhere in the frame, is not suggested. With liveness on, a face is suggested only after it passes.
+- The picture is made in memory for the teacher's screen and is never stored.
+
+This needs a person because strangers score in this range too: on the test photos, 5 of 18 clear faces scored 0.30 to 0.363 against someone else when their own record was left out.
+
 ## 6. Logging attendance
 
 - A matched student gets one `attendance_logs` row per session (`Present` plus the similarity score). Seeing them again in later frames doesn't add more rows.
@@ -93,20 +104,44 @@ Faces that are too small to match safely are returned with `too_small: true`, an
 | `sections` | class name and academic year |
 | `students` | name, roll number, e-mail, section |
 | `embeddings` | one 128-number face vector per enrolment photo, tagged with the model name |
-| `attendance_logs` | student, session id, time, status, similarity score |
+| `attendance_logs` | student, session id, time, status, similarity score; one row per student and session |
+| `auth_attempts` | counts of login and reset-code tries, for the limits below |
 
 Locally the app uses a SQLite file. When `DATABASE_URL` is set (for example a free Neon Postgres database) it uses Postgres instead, so data survives restarts on free hosting.
 
 ## 8. Security
 
 - **Login:** a JWT token valid for 30 minutes, sent by Axios on every request.
+- **Guessing limits:** 10 wrong passwords per account and network address block sign-in for 15 minutes. A reset code stops working after 5 wrong tries, and an account gets at most 5 codes an hour.
 - **Roles:** checked on the server for every route. Attendance sessions, logs and reports are Faculty/Admin only, and a student can only read their own history.
-- **Passwords:** only hashes are stored. There is no self-service reset by username, since that would let anyone take over any account. Admins reset passwords and the user must change it at next login.
+- **Passwords:** only hashes are stored. A forgotten password is reset with a code sent to the account's registered e-mail, never by username alone. An admin can also reset it, and the user must then change it at next login.
 - **First admin:** created once from `ADMIN_PASSWORD`. Later deploys never reset it.
 
 ## 9. How accurate is it?
 
-`backend/scripts/evaluate_faces.py` checks the pipeline on the group photos in `test/`. It enrols every face from the original photo, then recognises them in a harder copy (80% size, mirrored, brighter, blurred, JPEG quality 60). Both versions of the app were run on the same photos:
+`backend/scripts/evaluate_faces.py` checks the pipeline on the group photos in `test/`. It enrols every face from the original photo, then recognises them in a harder copy (80% size, mirrored, brighter, blurred, JPEG quality 60).
+
+**All photos in `test/` are made with an AI image tool. They show no real people.** Results on 24 December 2026:
+
+| Photo | Faces | Typical face width | Found again | Correct | Wrong | Unknown |
+|---|---|---|---|---|---|---|
+| class-photo.jpg | 5 | 147 px | 5 | 5 | 0 | 0 |
+| group-25.jpg | 25 | 32 px | 24 | 23 | 0 | 1 |
+| group-6.jpg | 6 | 38 px | 6 | 5 | 0 | 1 |
+| **Total** | **36** | | **35** | **33 (91.7%)** | **0** | **2** |
+
+About the photos:
+
+- `class-photo.jpg` shows the five demo students in a classroom.
+- `group-25.jpg` is one AI picture. Many of its people look alike to the model (196 of 300 pairs score above 0.363), so the tests use it to count faces and to check one face against its own copy, not to tell people apart.
+- `group-6.jpg` is a combined image: six AI-made people placed side by side in one picture. The six were chosen by testing many AI faces and keeping a group that looks different to the model. It checks that the matching keeps working, and does not prove how well the app separates people.
+
+**What this means:**
+
+- No face was given to the wrong person. The three misses were one face not found and two left as Unknown, all in photos with faces under 40 px.
+- This is not a real benchmark. The photos are AI-made, few, and partly chosen, and the enrolment and test faces come from the same photo. Real classrooms, with different days, angles and lighting, will score lower. Clear enrolment photos and a camera close enough for faces to be 60 px or wider matter most.
+
+**Compared with the first version of the app.** Both versions were run earlier on one older set of photos. That set showed real people and has been removed, so these numbers cannot be repeated or compared with the table above:
 
 | | Old (DeepFace FaceNet + Haar detector, threshold 0.70) | New (YuNet + SFace) |
 |---|---|---|
@@ -116,23 +151,7 @@ Locally the app uses a SQLite file. When `DATABASE_URL` is set (for example a fr
 | Time per group photo (2 CPU cores) | 7–15 s | **0.1–0.4 s** |
 | Memory | over 1 GB (TensorFlow) | **about 250 MB** |
 
-Per photo (new version):
-
-| Photo | Faces | Typical face width | Correct | Wrong | Unknown |
-|---|---|---|---|---|---|
-| GRP.avif | 8 | 37 px | 8 | 0 | 0 |
-| Gemini_Generated_Image… | 5 | 170 px | 5 | 0 | 0 |
-| Prime_Minister… group photo | 18 | 64 px | 18 | 0 | 0 |
-| TNIE… photo | 5 | 153 px | 4 | 0 | 3* |
-| class-group-photos.jpg | 25 | 33 px | 10 | 0 | 12 |
-
-\*Unknown can be higher than faces because the harder copy also produced extra detections.
-
-**What this means:**
-
-- With faces about 40 px or wider, every face found was identified correctly.
-- In the class photo, faces are only ~33 px wide. Most of them are left as Unknown on purpose, because at that size different children look alike to the model. In a simulation where only half the class was enrolled, the plain 0.363 threshold marked about 1 wrong student per photo, and the small-face rule brought that to 0.
-- These photos are not a real benchmark: the enrolment and test faces come from the same photo. Real classrooms, with different days, angles and lighting, will score lower. Clear enrolment photos and a camera close enough for faces to be 60 px or wider matter most.
+On that older set, a simulation with only half the class enrolled marked about 1 wrong student per photo with the plain 0.363 threshold. The stricter rule for small faces brought that to 0.
 
 ## 10. Tips for best results
 

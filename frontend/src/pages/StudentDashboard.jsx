@@ -31,6 +31,7 @@ import SubjectSummaryCard from '../features/student/SubjectSummaryCard';
 import LeaveRequestDialog from '../features/student/LeaveRequestDialog';
 import { formatLocalDate, getLast30DaysRange } from '../utils/dateRange';
 import usePageTitle from '../hooks/usePageTitle';
+import { formatDateTime } from '../utils/formatDateTime';
 
 const getDefaultFilters = () => ({
     status: '',
@@ -422,7 +423,7 @@ const StudentDashboard = () => {
                                     {filteredLogs.map((log, index) => (
                                         <TableRow key={index} hover>
                                             <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                                                {new Date(log.timestamp).toLocaleString()}
+                                                {formatDateTime(log.timestamp)}
                                             </TableCell>
                                             <TableCell>{log.subject || 'General'}</TableCell>
                                             <TableCell>

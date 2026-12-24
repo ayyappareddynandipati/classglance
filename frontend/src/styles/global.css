@@ -1,5 +1,5 @@
 /* Global Styles */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
+@import './fonts.css';
 @import './variables.css';
 
 * {
@@ -15,12 +15,7 @@ html {
 }
 
 body {
-    font-family:
-        'Inter',
-        -apple-system,
-        BlinkMacSystemFont,
-        'Segoe UI',
-        sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.5;
     color: var(--color-text-primary);
     background-color: var(--color-bg);
@@ -44,7 +39,8 @@ a {
     transition: color var(--transition-fast);
 }
 
-a:hover {
+/* :where() keeps this as weak as `a`, so link buttons keep their own text color on hover. */
+a:where(:hover) {
     color: var(--color-primary-dark);
 }
 

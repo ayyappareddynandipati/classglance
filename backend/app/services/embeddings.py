@@ -5,7 +5,6 @@ used (and tested) without loading the ONNX models.
 """
 
 import os
-import pickle
 
 import numpy as np
 
@@ -13,6 +12,10 @@ import numpy as np
 # version stored bare lists) are not comparable with SFace vectors, so they are ignored and the
 # student must be re-enrolled.
 EMBEDDING_MODEL = "sface-2021dec"
+
+# Stored as the model tag, a zero byte, then the vector as little-endian 32-bit floats.
+# (It used to be pickle, which can run code hidden in the data when it is loaded.)
+_PREFIX = f"{EMBEDDING_MODEL}\0".encode()
 
 # Cosine similarity above which a face counts as a match. 0.363 is the value OpenCV
 # recommends for SFace on the LFW benchmark; raise it to cut false matches.
@@ -24,32 +27,69 @@ MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD") or "0.363")
 SMALL_FACE_PX = int(os.getenv("FACE_SMALL_FACE_PX") or "48")
 SMALL_FACE_THRESHOLD = float(os.getenv("FACE_SMALL_FACE_THRESHOLD") or "0.5")
 
+# Scores from here up to the match limit are "not sure": the teacher is asked, nobody is marked.
+# On the test photos strangers also score in this range, so it must never mark anyone by itself.
+# Set it to 1 to turn the questions off.
+REVIEW_THRESHOLD = float(os.getenv("FACE_REVIEW_THRESHOLD") or "0.30")
+
 
 def threshold_for_face(face_width: int) -> float:
     return SMALL_FACE_THRESHOLD if face_width < SMALL_FACE_PX else MATCH_THRESHOLD
 
 
 def encode_embedding(vector) -> bytes:
-    return pickle.dumps({"model": EMBEDDING_MODEL, "vector": np.asarray(vector, dtype=np.float32).tolist()})
+    return _PREFIX + np.asarray(vector, dtype="<f4").tobytes()
 
 
 def decode_embedding(blob):
-    """Return the stored vector as a unit-length float32 array, or None if it is from another model."""
-    if not blob:
+    """Return the stored vector as a unit-length float32 array, or None if it is from another
+    model or damaged."""
+    if not blob or not blob.startswith(_PREFIX):
         return None
-    try:
-        data = pickle.loads(blob)
-    except Exception:
+    data = blob[len(_PREFIX) :]
+    if len(data) % 4:
         return None
-    if not isinstance(data, dict) or data.get("model") != EMBEDDING_MODEL:
-        return None
-    vector = np.asarray(data.get("vector", []), dtype=np.float32).flatten()
+    vector = np.frombuffer(data, dtype="<f4").astype(np.float32)
     norm = np.linalg.norm(vector)
-    return vector / norm if norm else None
+    return vector / norm if np.isfinite(norm) and norm > 0 else None
 
 
 def is_current_embedding(blob) -> bool:
     return decode_embedding(blob) is not None
+
+
+def _student_scores(face_vectors, known_vectors, known_owner_ids):
+    """Best similarity of each face to each student, over all of that student's enrolled vectors.
+
+    Returns (student ids, scores), where scores has one row per face and one column per student.
+    """
+    owner_ids = list(dict.fromkeys(known_owner_ids))  # unique, keeps order
+    owner_index = {sid: i for i, sid in enumerate(owner_ids)}
+    known_owner_idx = np.array([owner_index[sid] for sid in known_owner_ids])
+    scores = np.zeros((len(face_vectors), len(owner_ids)), dtype=np.float32)
+    for f, vec in enumerate(face_vectors):
+        if vec is not None:
+            np.maximum.at(scores[f], known_owner_idx, known_vectors @ vec)
+    return owner_ids, scores
+
+
+def suggest_matches(face_vectors, known_vectors, known_owner_ids, matches, lowest=REVIEW_THRESHOLD):
+    """For each face that assign_matches left unmatched, the student it might be, or None.
+
+    Only a face's closest student is suggested, and only if no other face was matched to them.
+    Each student is suggested for one face at most: the closest one.
+    """
+    suggestions = [None] * len(face_vectors)
+    if not face_vectors or known_vectors is None or len(known_vectors) == 0:
+        return suggestions
+    owner_ids, scores = _student_scores(face_vectors, known_vectors, known_owner_ids)
+    taken = {student_id for student_id, _ in matches if student_id is not None}
+    for f in np.argsort(scores.max(axis=1))[::-1]:
+        student_id = owner_ids[int(scores[f].argmax())]
+        if matches[f][0] is None and scores[f].max() >= lowest and student_id not in taken:
+            suggestions[f] = student_id
+            taken.add(student_id)
+    return suggestions
 
 
 def assign_matches(face_vectors, known_vectors, known_owner_ids, threshold=MATCH_THRESHOLD, face_thresholds=None):
@@ -68,18 +108,8 @@ def assign_matches(face_vectors, known_vectors, known_owner_ids, threshold=MATCH
     if not face_vectors or known_vectors is None or len(known_vectors) == 0:
         return results
 
-    owner_ids = list(dict.fromkeys(known_owner_ids))  # unique, keeps order
-    owner_index = {sid: i for i, sid in enumerate(owner_ids)}
-    known_owner_idx = np.array([owner_index[sid] for sid in known_owner_ids])
-
-    # Best similarity of each face to each student, over all of that student's enrolled vectors.
-    scores = np.zeros((len(face_vectors), len(owner_ids)), dtype=np.float32)
-    for f, vec in enumerate(face_vectors):
-        if vec is None:
-            continue
-        sims = known_vectors @ vec
-        np.maximum.at(scores[f], known_owner_idx, sims)
-        results[f] = (None, float(scores[f].max()))
+    owner_ids, scores = _student_scores(face_vectors, known_vectors, known_owner_ids)
+    results = [(None, float(row.max())) for row in scores]
 
     limits = list(face_thresholds) if face_thresholds is not None else [threshold] * len(face_vectors)
     lowest_limit = min(limits)

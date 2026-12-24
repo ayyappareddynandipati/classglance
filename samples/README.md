@@ -60,6 +60,7 @@ the bad rows with a row-by-row message and **still saves the valid rows**.
 
 ## Face data
 
-Only `faces.zip` in the quick-start set contains photos. For other students, enrol faces in the
+Only `faces.zip` in the quick-start set contains photos: five portraits made with an AI image tool,
+no real people. To try recognition after importing it, use `test/class-photo.jpg`. For other students, enrol faces in the
 app: **Students → camera icon** (3–5 photos), or **Bulk Face ZIP** with files named
 `<roll_number>.jpg`. Only the 128-number face embeddings are stored, never the photos.

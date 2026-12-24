@@ -27,7 +27,7 @@ describe('Real AuthProvider read-only demo flow', () => {
                 sessions: {
                     admin: demoSession('admin', 'demo_admin', 'Demo Admin'),
                     faculty: demoSession('faculty', 'demo_faculty', 'Dr. Rajesh Sharma'),
-                    student: demoSession('student', 'DEMO001', 'Aarav Sharma'),
+                    student: demoSession('student', 'DEMO001', 'Karthik Selvam'),
                 },
             },
         });

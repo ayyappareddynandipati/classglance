@@ -359,7 +359,7 @@ describe('Enhanced Dashboards', () => {
         );
         expect(screen.getByRole('link', { name: /API docs/i })).toHaveAttribute(
             'href',
-            'https://classglance-xtby.onrender.com/docs',
+            `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/docs`,
         );
         expect(screen.getByText(/Built by Ayyappa Reddy Nandipati/i)).toBeInTheDocument();
         expect(screen.getByText(/MIT License/i)).toBeInTheDocument();
@@ -824,7 +824,7 @@ describe('Enhanced Dashboards', () => {
                 return Promise.resolve({
                     data: [
                         { id: 10, username: 'prof_cse', full_name: 'Prof CSE', role: 'faculty', section_ids: [1] },
-                        { id: 11, username: 'prof_all', full_name: 'Prof All', role: 'faculty', section_ids: [] },
+                        { id: 11, username: 'prof_none', full_name: 'Prof None', role: 'faculty', section_ids: [] },
                     ],
                 });
             }
@@ -853,12 +853,12 @@ describe('Enhanced Dashboards', () => {
         await waitFor(() => expect(screen.queryByText('3rd Year - CSE - A')).not.toBeInTheDocument());
         expect(screen.getByText('2nd Year - ECE - B')).toBeInTheDocument();
 
-        // Filter Faculty by Assigned Section = Unrestricted (All)
+        // Filter Faculty by Assigned Section = No sections assigned
         fireEvent.click(screen.getByRole('tab', { name: /faculty/i }));
         fireEvent.mouseDown(screen.getByRole('combobox'));
-        fireEvent.click(screen.getByRole('option', { name: 'Unrestricted (All)' }));
+        fireEvent.click(screen.getByRole('option', { name: 'No sections assigned' }));
         await waitFor(() => expect(screen.queryByText('Prof CSE')).not.toBeInTheDocument());
-        expect(screen.getByText('Prof All')).toBeInTheDocument();
+        expect(screen.getByText('Prof None')).toBeInTheDocument();
     });
 
     it('TimetableTab filters slots by subject, day, section, and faculty', () => {

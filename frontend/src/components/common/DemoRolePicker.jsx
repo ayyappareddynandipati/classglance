@@ -1,9 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
+import { AdminPanelSettingsOutlined, CoPresentOutlined, SchoolOutlined } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { DEMO_ROLES } from '../../utils/demoData';
 import { ROLE_HOME_PATH } from '../../utils/sessionManager';
+
+const ROLE_ICONS = { admin: AdminPanelSettingsOutlined, faculty: CoPresentOutlined, student: SchoolOutlined };
 
 /** One-click read-only live demo launcher (Admin, Faculty, Student) for Landing & Login. */
 const DemoRolePicker = ({ variant = 'light' }) => {
@@ -53,42 +56,60 @@ const DemoRolePicker = ({ variant = 'light' }) => {
                 Try the live demo · no sign-up
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
-                {DEMO_ROLES.map((acct) => (
-                    <Button
-                        key={acct.role}
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleLaunchDemo(acct.role)}
-                        disabled={Boolean(launching)}
-                        sx={{
-                            flexDirection: 'column',
-                            py: 0.75,
-                            px: 1,
-                            textTransform: 'none',
-                            borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'divider',
-                            color: isDark ? '#f4f4f5' : 'text.primary',
-                            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : 'background.paper',
-                            '&:hover': {
-                                borderColor: isDark ? '#60a5fa' : 'primary.main',
-                                backgroundColor: isDark ? 'rgba(96, 165, 250, 0.12)' : 'rgba(29, 78, 216, 0.04)',
-                            },
-                        }}
-                    >
-                        <Box component="span" sx={{ fontWeight: 500, fontSize: '0.8125rem', lineHeight: 1.2 }}>
-                            {acct.label}
-                        </Box>
-                        <Box
-                            component="span"
+                {DEMO_ROLES.map((acct) => {
+                    const RoleIcon = ROLE_ICONS[acct.role];
+                    return (
+                        <Button
+                            key={acct.role}
+                            variant="outlined"
+                            onClick={() => handleLaunchDemo(acct.role)}
+                            disabled={Boolean(launching)}
                             sx={{
-                                fontSize: '0.6875rem',
-                                color: isDark ? '#a1a1aa' : 'text.secondary',
-                                lineHeight: 1.3,
+                                // The login card is narrow, so the icon stays above the text there.
+                                flexDirection: isDark ? { xs: 'column', sm: 'row' } : 'column',
+                                gap: isDark ? { xs: 0.5, sm: 1.25 } : 0.5,
+                                minHeight: 56,
+                                // Three equal buttons with one-line text, also on very narrow phones.
+                                minWidth: 0,
+                                whiteSpace: 'nowrap',
+                                py: 1,
+                                px: { xs: 0.25, sm: 1 },
+                                textTransform: 'none',
+                                borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'divider',
+                                color: isDark ? '#f4f4f5' : 'text.primary',
+                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : 'background.paper',
+                                '&:hover': {
+                                    borderColor: isDark ? '#60a5fa' : 'primary.main',
+                                    backgroundColor: isDark ? 'rgba(96, 165, 250, 0.12)' : 'rgba(29, 78, 216, 0.04)',
+                                },
                             }}
                         >
-                            {acct.note}
-                        </Box>
-                    </Button>
-                ))}
+                            <RoleIcon sx={{ fontSize: 20, color: isDark ? '#93c5fd' : 'primary.main' }} />
+                            <Box
+                                component="span"
+                                sx={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    textAlign: isDark ? { xs: 'center', sm: 'left' } : 'center',
+                                }}
+                            >
+                                <Box component="span" sx={{ fontWeight: 500, fontSize: '0.875rem', lineHeight: 1.3 }}>
+                                    {acct.label}
+                                </Box>
+                                <Box
+                                    component="span"
+                                    sx={{
+                                        fontSize: '0.75rem',
+                                        color: isDark ? '#a1a1aa' : 'text.secondary',
+                                        lineHeight: 1.3,
+                                    }}
+                                >
+                                    {acct.note}
+                                </Box>
+                            </Box>
+                        </Button>
+                    );
+                })}
             </Box>
             <Typography
                 variant="caption"
@@ -96,7 +117,6 @@ const DemoRolePicker = ({ variant = 'light' }) => {
                     display: 'block',
                     mt: 1,
                     color: isDark ? '#a1a1aa' : 'text.secondary',
-                    fontSize: '0.72rem',
                 }}
             >
                 Read-only preview with sample data — explore every dashboard without creating an account.

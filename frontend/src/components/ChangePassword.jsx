@@ -16,7 +16,7 @@ import {
 import { Visibility, VisibilityOff, Lock } from '@mui/icons-material';
 import api from '../api/axios';
 
-const ChangePassword = ({ open, onClose, onSuccess }) => {
+const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) => {
     const [oldPassword, setOldPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -89,7 +89,7 @@ const ChangePassword = ({ open, onClose, onSuccess }) => {
             fullWidth
             PaperProps={{
                 sx: {
-                    borderRadius: 3,
+                    borderRadius: '16px',
                 },
             }}
         >
@@ -213,7 +213,7 @@ const ChangePassword = ({ open, onClose, onSuccess }) => {
 
             <DialogActions sx={{ p: 2.5, gap: 1 }}>
                 <Button onClick={onClose} disabled={loading} size="large">
-                    Cancel
+                    {cancelLabel}
                 </Button>
                 <Button
                     variant="contained"

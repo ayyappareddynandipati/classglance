@@ -30,6 +30,16 @@ MIN_FACE_SIZE = int(os.getenv("FACE_MIN_SIZE") or "24")
 MAX_DETECTION_SIDE = int(os.getenv("FACE_MAX_DETECTION_SIDE") or "1600")
 
 
+def head_turn(row) -> float:
+    """How far the nose sits from the middle of the eyes, in eye distances.
+
+    About 0 when the person looks straight at the camera; the sign tells the two sides apart.
+    """
+    eye_a, eye_b, nose = np.array(row[4:6]), np.array(row[6:8]), np.array(row[8:10])
+    eye_distance = float(np.linalg.norm(eye_b - eye_a))
+    return float((nose[0] - (eye_a[0] + eye_b[0]) / 2) / eye_distance) if eye_distance else 0.0
+
+
 class FaceRecognitionService:
     def __init__(self):
         self._detector = None
@@ -48,7 +58,7 @@ class FaceRecognitionService:
     def preprocess_image(self, image_np):
         """Detect every face in a BGR image.
 
-        Returns a list of {"face_img": aligned 112x112 crop, "box": (x, y, w, h), "score": float}.
+        Returns a list of {"face_img": aligned 112x112 crop, "box": (x, y, w, h), "score": float, "turn": float}.
         """
         if image_np is None or image_np.size == 0:
             return []
@@ -77,7 +87,9 @@ class FaceRecognitionService:
                     continue
                 # alignCrop uses the eye/nose/mouth landmarks to rotate and crop the face to 112x112.
                 aligned = self._recognizer.alignCrop(image_np, row)
-                faces.append({"face_img": aligned, "box": (x, y, w, h), "score": float(row[14])})
+                faces.append(
+                    {"face_img": aligned, "box": (x, y, w, h), "score": float(row[14]), "turn": head_turn(row)}
+                )
             return faces
 
     def generate_embedding(self, face_img):

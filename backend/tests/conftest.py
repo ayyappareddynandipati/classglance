@@ -86,3 +86,14 @@ def admin_headers(client, db):
 def faculty_headers(client, db):
     make_user(db, "teacher", "teacher-pass", "faculty")
     return auth_header(client, "teacher", "teacher-pass")
+
+
+def first_sign_in(client, username, first_password, new_password="My-own-pass-9"):
+    """Sign in with a first password, change it as the app requires, and return headers that work."""
+    res = client.post(
+        "/users/change-password",
+        json={"old_password": first_password, "new_password": new_password},
+        headers=auth_header(client, username, first_password),
+    )
+    assert res.status_code == 200, res.text
+    return auth_header(client, username, new_password)

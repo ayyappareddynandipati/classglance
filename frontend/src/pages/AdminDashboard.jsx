@@ -35,7 +35,6 @@ import {
     Alert,
     Checkbox,
     FormControlLabel,
-    ListItemText,
 } from '@mui/material';
 import {
     Delete as DeleteIcon,
@@ -54,6 +53,7 @@ import {
     FolderZip,
     Schedule,
     HistoryEdu,
+    FaceRetouchingNatural,
 } from '@mui/icons-material';
 import Navbar from '../components/layout/Navbar';
 import PageHeader from '../components/layout/PageHeader';
@@ -62,6 +62,10 @@ import Loader from '../components/common/Loader';
 import AdminAnalyticsTab from '../features/admin/AnalyticsTab';
 import TimetableTab from '../features/admin/TimetableTab';
 import AuditLogTab from '../features/admin/AuditLogTab';
+import AddFacultyDialog from '../features/admin/AddFacultyDialog';
+import SectionPicker from '../features/admin/SectionPicker';
+import { DEFAULT_FACULTY_PASSWORD } from '../utils/facultyLogin';
+import AutoFaceCapture from '../features/admin/AutoFaceCapture';
 import BulkImportDialog from '../features/admin/BulkImportDialog';
 import { downloadCsvText } from '../utils/csvDownload';
 import { getLast30DaysRange } from '../utils/dateRange';
@@ -72,8 +76,7 @@ const BULK_IMPORT_META = {
         title: 'Import Students (CSV / Excel)',
         endpoint: '/students/import',
         sampleFilename: 'students_template.csv',
-        sampleCsv:
-            'name,roll_number,email,section\nAarav Sharma,CS24001,aarav.sharma@example.com,3rd Year - CSE - A\n',
+        sampleCsv: 'name,roll_number,email,section\nDavid Leota,CS24001,david.leota@example.com,3rd Year - CSE - A\n',
         errorMessage: 'Failed to import students',
     },
     sections: {
@@ -150,13 +153,7 @@ const AdminDashboard = () => {
     const [facultySearchQuery, setFacultySearchQuery] = useState('');
     const [facultySectionFilter, setFacultySectionFilter] = useState('');
     const [facultyOpen, setFacultyOpen] = useState(false);
-    const [newFaculty, setNewFaculty] = useState({
-        username: '',
-        full_name: '',
-        password: '',
-        email: '',
-        section_ids: [],
-    });
+    const [takenUsernames, setTakenUsernames] = useState([]);
     const [assignSectionsOpen, setAssignSectionsOpen] = useState(false);
     const [assignTarget, setAssignTarget] = useState({ id: null, username: '', section_ids: [] });
 
@@ -216,7 +213,7 @@ const AdminDashboard = () => {
     const [selectedSectionName, setSelectedSectionName] = useState('');
 
     // Webcam enrollment state
-    const [enrollMode, setEnrollMode] = useState('upload');
+    const [enrollMode, setEnrollMode] = useState('auto');
     const [capturedImages, setCapturedImages] = useState([]);
     const webcamRef = useRef(null);
 
@@ -266,7 +263,7 @@ const AdminDashboard = () => {
             const matchesSearch = f.username.toLowerCase().includes(q) || (f.full_name || '').toLowerCase().includes(q);
             const matchesSection =
                 !facultySectionFilter ||
-                (facultySectionFilter === 'all_access'
+                (facultySectionFilter === 'none'
                     ? (f.section_ids?.length || 0) === 0
                     : (f.section_ids || []).includes(Number(facultySectionFilter)));
             return matchesSearch && matchesSection;
@@ -277,6 +274,7 @@ const AdminDashboard = () => {
     const fetchFaculty = async () => {
         try {
             const res = await api.get('/users/');
+            setTakenUsernames(res.data.map((u) => u.username));
             const facultyList = res.data.filter((u) => u.role === 'faculty');
             setFaculty(facultyList);
             setFilteredFaculty(facultyList);
@@ -404,7 +402,7 @@ const AdminDashboard = () => {
                 setCapturedImages([]);
                 setEnrollResults([]);
                 setReplaceEmbeddings(false);
-                setEnrollMode('upload');
+                setEnrollMode('auto');
             }
         } catch (error) {
             alert(error.response?.data?.detail || 'Enrollment failed');
@@ -434,7 +432,7 @@ const AdminDashboard = () => {
         setImportFile(null);
         setImportSectionId('');
         setImportAcademicYear('');
-        setImportDefaultPassword('');
+        setImportDefaultPassword(DEFAULT_FACULTY_PASSWORD);
         setBulkImportTarget(target);
     };
 
@@ -482,7 +480,7 @@ const AdminDashboard = () => {
                     `"${u.full_name || ''}"`,
                     u.role,
                     u.email || '',
-                    `"${(u.sections || []).join(', ') || 'All Sections'}"`,
+                    `"${(u.sections || []).join(', ') || 'No sections'}"`,
                     `"${u.password || ''}"`,
                 ].join(','),
             ),
@@ -733,24 +731,6 @@ const AdminDashboard = () => {
         }
     };
 
-    const handleCreateFaculty = async () => {
-        try {
-            await api.post('/users/', {
-                username: newFaculty.username,
-                full_name: newFaculty.full_name || null,
-                password: newFaculty.password,
-                role: 'faculty',
-                email: newFaculty.email || null,
-                section_ids: newFaculty.section_ids || [],
-            });
-            setFacultyOpen(false);
-            setNewFaculty({ username: '', full_name: '', password: '', email: '', section_ids: [] });
-            fetchFaculty();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to create faculty');
-        }
-    };
-
     const openAssignSectionsDialog = (fac) => {
         setAssignTarget({
             id: fac.id,
@@ -853,7 +833,7 @@ const AdminDashboard = () => {
                                 {students.length}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                                Across {sections.length} sections
+                                Across {sections.length} {sections.length === 1 ? 'section' : 'sections'}
                             </Typography>
                         </CardContent>
                     </Card>
@@ -887,7 +867,7 @@ const AdminDashboard = () => {
                                 {faculty.length}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                                {sections.length} active sections
+                                {sections.length} active {sections.length === 1 ? 'section' : 'sections'}
                             </Typography>
                         </CardContent>
                     </Card>
@@ -1313,7 +1293,7 @@ const AdminDashboard = () => {
                                         onChange={(e) => setFacultySectionFilter(e.target.value)}
                                     >
                                         <MenuItem value="">All Sections</MenuItem>
-                                        <MenuItem value="all_access">Unrestricted (All)</MenuItem>
+                                        <MenuItem value="none">No sections assigned</MenuItem>
                                         {sections.map((section) => (
                                             <MenuItem key={section.id} value={section.id}>
                                                 {section.name}
@@ -1393,7 +1373,12 @@ const AdminDashboard = () => {
                                                             ))}
                                                         </Box>
                                                     ) : (
-                                                        <Chip label="All Sections" size="small" variant="outlined" />
+                                                        <Chip
+                                                            label="No sections"
+                                                            size="small"
+                                                            color="warning"
+                                                            variant="outlined"
+                                                        />
                                                     )}
                                                 </TableCell>
                                                 <TableCell align="right">
@@ -1548,8 +1533,9 @@ const AdminDashboard = () => {
                         <>
                             Upload a <code>.csv</code> or <code>.xlsx</code> file with column <strong>username</strong>,
                             plus optional <strong>full_name</strong>, <strong>password</strong>, <strong>email</strong>,
-                            and comma-separated <strong>sections</strong> (blank = All Sections). If password is empty,
-                            the default below or an auto-generated password is used.
+                            and comma-separated <strong>sections</strong> (<code>all</code> = every section, blank =
+                            none). If password is empty, faculty get the default below. Admin rows get an auto-generated
+                            password.
                         </>
                     ) : bulkImportTarget === 'timetable' ? (
                         <>
@@ -1613,7 +1599,7 @@ const AdminDashboard = () => {
                         <TextField
                             label="Default Password for Blank Rows (Optional)"
                             size="small"
-                            type="password"
+                            autoComplete="off"
                             placeholder="Leave empty to auto-generate per faculty"
                             fullWidth
                             value={importDefaultPassword}
@@ -1738,7 +1724,7 @@ const AdminDashboard = () => {
                 <DialogTitle sx={{ fontWeight: 600 }}>Enroll Student Face</DialogTitle>
                 <DialogContent>
                     <Box sx={{ pt: 2 }}>
-                        {isEnrolling && (
+                        {isEnrolling && enrollMode !== 'auto' && (
                             <Alert severity="info" sx={{ mb: 2 }}>
                                 Please wait, face enrollment is processing...
                             </Alert>
@@ -1754,6 +1740,10 @@ const AdminDashboard = () => {
                             fullWidth
                             disabled={isEnrolling}
                         >
+                            <ToggleButton value="auto">
+                                <FaceRetouchingNatural sx={{ mr: 1 }} />
+                                Automatic
+                            </ToggleButton>
                             <ToggleButton value="upload">
                                 <CloudUpload sx={{ mr: 1 }} />
                                 Upload Files
@@ -1764,7 +1754,15 @@ const AdminDashboard = () => {
                             </ToggleButton>
                         </ToggleButtonGroup>
 
-                        {enrollMode === 'upload' ? (
+                        {enrollMode === 'auto' ? (
+                            <AutoFaceCapture
+                                studentId={selectedStudent}
+                                studentName={students.find((s) => s.id === selectedStudent)?.name}
+                                replace={replaceEmbeddings}
+                                onBusyChange={setIsEnrolling}
+                                onSaved={fetchStudents}
+                            />
+                        ) : enrollMode === 'upload' ? (
                             <Box
                                 sx={{
                                     border: '2px dashed',
@@ -1905,114 +1903,36 @@ const AdminDashboard = () => {
                                 setEnrollResults([]);
                             }}
                         >
-                            Cancel
+                            {enrollMode === 'auto' ? 'Close' : 'Cancel'}
                         </Button>
-                        <Button variant="contained" onClick={handleEnroll} disabled={isEnrolling}>
-                            {isEnrolling ? 'Please wait...' : 'Enroll'}
-                        </Button>
+                        {enrollMode !== 'auto' && (
+                            <Button variant="contained" onClick={handleEnroll} disabled={isEnrolling}>
+                                {isEnrolling ? 'Please wait...' : 'Enroll'}
+                            </Button>
+                        )}
                     </Box>
                 </DialogActions>
             </Dialog>
 
             {/* Create Faculty Dialog */}
-            <Dialog open={facultyOpen} onClose={() => setFacultyOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Add New Faculty</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-                        <TextField
-                            label="Full Name (Optional)"
-                            fullWidth
-                            value={newFaculty.full_name}
-                            onChange={(e) => setNewFaculty({ ...newFaculty, full_name: e.target.value })}
-                        />
-                        <TextField
-                            label="Username"
-                            fullWidth
-                            value={newFaculty.username}
-                            onChange={(e) => setNewFaculty({ ...newFaculty, username: e.target.value })}
-                        />
-                        <TextField
-                            label="Password"
-                            type="password"
-                            fullWidth
-                            value={newFaculty.password}
-                            onChange={(e) => setNewFaculty({ ...newFaculty, password: e.target.value })}
-                        />
-                        <TextField
-                            label="Email Address (Optional)"
-                            type="email"
-                            fullWidth
-                            value={newFaculty.email}
-                            onChange={(e) => setNewFaculty({ ...newFaculty, email: e.target.value })}
-                        />
-                        <FormControl fullWidth>
-                            <InputLabel id="admin-assigned-sections-optional-label">
-                                Assigned Sections (Optional)
-                            </InputLabel>
-                            <Select
-                                labelId="admin-assigned-sections-optional-label"
-                                multiple
-                                value={newFaculty.section_ids || []}
-                                label="Assigned Sections (Optional)"
-                                onChange={(e) => setNewFaculty({ ...newFaculty, section_ids: e.target.value })}
-                                renderValue={(selected) =>
-                                    selected.length === 0
-                                        ? 'All Sections'
-                                        : selected
-                                              .map((id) => sections.find((s) => s.id === id)?.name || `Section ${id}`)
-                                              .join(', ')
-                                }
-                            >
-                                {sections.map((section) => (
-                                    <MenuItem key={section.id} value={section.id}>
-                                        <Checkbox checked={(newFaculty.section_ids || []).includes(section.id)} />
-                                        <ListItemText primary={section.name} secondary={section.academic_year} />
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setFacultyOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleCreateFaculty}>
-                        Create Faculty
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <AddFacultyDialog
+                open={facultyOpen}
+                onClose={() => setFacultyOpen(false)}
+                sections={sections}
+                takenUsernames={takenUsernames}
+                onCreated={fetchFaculty}
+            />
 
             {/* Assign Faculty Sections Dialog */}
             <Dialog open={assignSectionsOpen} onClose={() => setAssignSectionsOpen(false)} maxWidth="sm" fullWidth>
                 <DialogTitle sx={{ fontWeight: 600 }}>Assign Sections to {assignTarget.username}</DialogTitle>
                 <DialogContent>
                     <Box sx={{ pt: 2 }}>
-                        <Alert severity="info" sx={{ mb: 2 }}>
-                            Leave all sections unchecked to allow access to all sections.
-                        </Alert>
-                        <FormControl fullWidth>
-                            <InputLabel id="admin-assigned-sections-label">Assigned Sections</InputLabel>
-                            <Select
-                                labelId="admin-assigned-sections-label"
-                                multiple
-                                value={assignTarget.section_ids || []}
-                                label="Assigned Sections"
-                                onChange={(e) => setAssignTarget({ ...assignTarget, section_ids: e.target.value })}
-                                renderValue={(selected) =>
-                                    selected.length === 0
-                                        ? 'All Sections'
-                                        : selected
-                                              .map((id) => sections.find((s) => s.id === id)?.name || `Section ${id}`)
-                                              .join(', ')
-                                }
-                            >
-                                {sections.map((section) => (
-                                    <MenuItem key={section.id} value={section.id}>
-                                        <Checkbox checked={(assignTarget.section_ids || []).includes(section.id)} />
-                                        <ListItemText primary={section.name} secondary={section.academic_year} />
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
+                        <SectionPicker
+                            sections={sections}
+                            value={assignTarget.section_ids || []}
+                            onChange={(section_ids) => setAssignTarget({ ...assignTarget, section_ids })}
+                        />
                     </Box>
                 </DialogContent>
                 <DialogActions sx={{ p: 2.5 }}>

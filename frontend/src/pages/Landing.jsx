@@ -28,22 +28,22 @@ const STEPS = [
     {
         icon: CloudUpload,
         title: 'Import and enrol',
-        text: 'Add students individually or via CSV/Excel, then capture 3–5 photos. Only 128-number embeddings are saved, never raw images.',
+        text: 'Add students one by one or from CSV/Excel, then take 3–5 photos of each. The photos are not kept, only number codes made from them.',
     },
     {
         icon: CenterFocusStrong,
         title: 'Detect every face',
-        text: 'OpenCV YuNet locates all faces and 5 facial landmarks in a live webcam frame or uploaded class photograph.',
+        text: 'The app finds all the faces in a live webcam view or an uploaded class photo.',
     },
     {
         icon: VerifiedUser,
         title: 'Match safely',
-        text: 'SFace cosine similarity pairs one student per face with stricter small-face thresholds and optional webcam liveness.',
+        text: 'Matches each face to one student. Small or unclear faces need a stronger match.',
     },
     {
         icon: Download,
         title: 'Report and notify',
-        text: 'Export CSV or Excel sheets, override Late or Absent entries, and e-mail absentees or students below 75%.',
+        text: 'Download CSV or Excel reports, correct any entry, and e-mail absent students or those below 75%.',
     },
 ];
 
@@ -83,52 +83,53 @@ const ROLES = [
 const FEATURES = [
     {
         icon: CenterFocusStrong,
-        title: 'Multi-face CPU pipeline',
-        text: 'YuNet + SFace ONNX models recognise an entire classroom frame in 0.1–0.4 s without a GPU.',
+        title: 'Whole class at once',
+        text: 'Finds and names every face in one photo in 0.1–0.4 seconds, on a normal computer.',
     },
     {
         icon: VerifiedUser,
-        title: 'Small-face & liveness guards',
-        text: 'Faces under 48 px require a stricter 0.50 score, and live sessions can require frame-to-frame motion.',
+        title: 'Careful with small faces',
+        text: 'Faces far from the camera need a stronger match, and live sessions can check for movement.',
     },
     {
         icon: Tune,
-        title: 'Manual overrides & subjects',
-        text: 'Tag sessions with course codes and mark late arrivals or missed detections manually.',
+        title: 'Asks the teacher when unsure',
+        text: 'If a face is not a clear match, the teacher sees it and answers Yes or No.',
     },
     {
         icon: TableChart,
-        title: 'CSV & Excel workflows',
-        text: 'Import class rosters in bulk and download formatted attendance reports per session.',
+        title: 'CSV & Excel files',
+        text: 'Import class lists in bulk and download an attendance report for each session.',
     },
     {
         icon: Lock,
-        title: 'Section-scoped access',
-        text: 'JWT role checks restrict faculty to assigned sections and require first-login password updates.',
+        title: 'Right access for each role',
+        text: 'Teachers see only their own sections, and new users set their own password at first login.',
     },
     {
         icon: BarChart,
         title: 'Analytics & e-mail alerts',
-        text: 'Track per-student attendance rates across sessions and alert students below threshold.',
+        text: 'See each student’s attendance rate, and alert students who fall too low.',
     },
 ];
 
 const PREVIEW_DETECTIONS = [
-    { label: 'CS24012 · 0.84', left: '8%', top: '24%', width: '25%', height: '52%', ok: true },
+    { label: 'CS24012 · 0.84', left: '8%', top: '40%', width: '25%', height: '52%', ok: true },
     { label: 'CS24019 · 0.79', left: '39%', top: '20%', width: '24%', height: '50%', ok: true },
     {
         label: 'Too far · move closer',
-        left: '68%',
-        top: '34%',
+        left: '72%',
+        top: '60%',
         width: '16%',
-        height: '34%',
+        height: '32%',
         ok: false,
         alignRight: true,
     },
 ];
 
 const REPO_URL = 'https://github.com/ayyappareddynandipati/classglance';
-const API_DOCS_URL = 'https://classglance-xtby.onrender.com/docs';
+// The backend this site uses serves its own docs, so the link still works after the backend moves.
+const API_DOCS_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/docs`;
 const AUTHOR = {
     name: 'Ayyappa Reddy Nandipati',
     linkedin: 'https://www.linkedin.com/in/ayyappareddynandipati/',
@@ -147,6 +148,10 @@ const PREVIEW_LOGS = [
     { roll: 'CS24019', name: 'Karthik M', status: 'Present' },
     { roll: 'CS24025', name: 'Meera Nair', status: 'Late' },
 ];
+
+// 1136 minus the 24px side padding leaves 1088px for the content.
+const PAGE_WIDTH = { maxWidth: 1136 };
+const SECTION_HEADING = { fontSize: { xs: '1.75rem', md: '1.875rem' }, fontWeight: 500, mt: 0.75, mb: 4 };
 
 const Landing = () => {
     usePageTitle();
@@ -169,7 +174,7 @@ const Landing = () => {
                     borderColor: 'divider',
                 }}
             >
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Box
                         sx={{
                             height: 64,
@@ -192,7 +197,7 @@ const Landing = () => {
                                 textDecoration: 'none',
                             }}
                         >
-                            <BrandMark size={22} color="#1d4ed8" />
+                            <BrandMark boxed />
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 500, lineHeight: 1.1, fontSize: '1rem' }}>
                                     ClassGlance
@@ -254,8 +259,21 @@ const Landing = () => {
                                 variant="contained"
                                 size="small"
                                 endIcon={<ArrowForward sx={{ fontSize: 16 }} />}
+                                sx={{
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap',
+                                    minHeight: 44,
+                                    px: { xs: 1.25, sm: 2.25 },
+                                    fontSize: { xs: '0.8125rem', sm: '0.875rem' },
+                                    '& .MuiButton-endIcon': { display: { xs: 'none', sm: 'inherit' } },
+                                }}
                             >
-                                {ctaLabel}
+                                {user && (
+                                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, mr: 0.5 }}>
+                                        Open{' '}
+                                    </Box>
+                                )}
+                                {user ? 'Dashboard' : ctaLabel}
                             </Button>
                         </Box>
                     </Box>
@@ -291,7 +309,7 @@ const Landing = () => {
 
             {/* Dark Optical Stage Hero */}
             <Box sx={{ backgroundColor: '#111318', color: '#f4f4f5', py: { xs: 7, md: 11 } }}>
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Box
                         sx={{
                             display: 'grid',
@@ -319,8 +337,8 @@ const Landing = () => {
                             <Typography
                                 variant="h1"
                                 sx={{
-                                    fontSize: { xs: '2.125rem', sm: '2.875rem' },
-                                    fontWeight: 500,
+                                    fontSize: { xs: '2.125rem', sm: '2.875rem', md: '3rem' },
+                                    fontWeight: { xs: 500, md: 600 },
                                     lineHeight: 1.08,
                                     letterSpacing: '-0.025em',
                                     color: '#ffffff',
@@ -337,7 +355,7 @@ const Landing = () => {
                                 variant="body1"
                                 sx={{
                                     color: '#a1a1aa',
-                                    fontSize: '1.0625rem',
+                                    fontSize: { xs: '1.0625rem', md: '1.125rem' },
                                     lineHeight: 1.6,
                                     maxWidth: 500,
                                     mb: 4,
@@ -389,8 +407,11 @@ const Landing = () => {
 
                         {/* Live Session Product Preview */}
                         <Paper
+                            component="figure"
+                            aria-label="Example of a live attendance session"
                             elevation={0}
                             sx={{
+                                m: 0,
                                 p: 2.5,
                                 borderRadius: '16px',
                                 backgroundColor: '#ffffff',
@@ -418,11 +439,15 @@ const Landing = () => {
                                     <Typography variant="body2" sx={{ fontWeight: 500 }}>
                                         CSE-A · CS301 - DBMS
                                     </Typography>
+                                    <Chip label="Example" size="small" variant="outlined" />
                                 </Box>
                                 <Typography
                                     variant="caption"
                                     color="text.secondary"
-                                    sx={{ fontFamily: "'IBM Plex Mono', monospace" }}
+                                    sx={{
+                                        display: { xs: 'none', sm: 'block' },
+                                        fontFamily: "'IBM Plex Mono', monospace",
+                                    }}
                                 >
                                     YuNet + SFace
                                 </Typography>
@@ -439,7 +464,7 @@ const Landing = () => {
                                 {[
                                     ['42 / 45', 'Present'],
                                     ['0.22 s', 'Per frame'],
-                                    ['0', 'Wrong matches'],
+                                    ['3', 'Absent'],
                                 ].map(([val, label]) => (
                                     <Box
                                         key={label}
@@ -517,7 +542,7 @@ const Landing = () => {
                                                     borderRadius: '4px',
                                                     bgcolor: det.ok ? 'success.main' : 'warning.main',
                                                     color: '#ffffff',
-                                                    fontSize: '0.625rem',
+                                                    fontSize: '0.75rem',
                                                     fontFamily: "'IBM Plex Mono', monospace",
                                                     whiteSpace: 'nowrap',
                                                 }}
@@ -573,11 +598,11 @@ const Landing = () => {
 
             {/* How it works */}
             <Box id="how" sx={{ py: { xs: 8, md: 10 } }}>
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 500 }}>
                         How it works
                     </Typography>
-                    <Typography variant="h2" sx={{ fontWeight: 500, mt: 0.75, mb: 4 }}>
+                    <Typography variant="h2" sx={SECTION_HEADING}>
                         From class roster to attendance report in four steps
                     </Typography>
 
@@ -634,11 +659,11 @@ const Landing = () => {
                     borderColor: 'divider',
                 }}
             >
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 500 }}>
                         Built for every role
                     </Typography>
-                    <Typography variant="h2" sx={{ fontWeight: 500, mt: 0.75, mb: 4 }}>
+                    <Typography variant="h2" sx={SECTION_HEADING}>
                         One system, three views
                     </Typography>
 
@@ -699,11 +724,11 @@ const Landing = () => {
 
             {/* Features & CTA */}
             <Box id="features" sx={{ py: { xs: 8, md: 10 } }}>
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 500 }}>
                         Features
                     </Typography>
-                    <Typography variant="h2" sx={{ fontWeight: 500, mt: 0.75, mb: 4 }}>
+                    <Typography variant="h2" sx={SECTION_HEADING}>
                         Everything classroom attendance needs
                     </Typography>
 
@@ -825,7 +850,7 @@ const Landing = () => {
                     py: 3.5,
                 }}
             >
-                <Container maxWidth="lg">
+                <Container maxWidth={false} sx={PAGE_WIDTH}>
                     <Box
                         sx={{
                             display: 'flex',

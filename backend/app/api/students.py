@@ -6,7 +6,7 @@ from typing import List, Optional
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..api import deps
 from ..core.database import get_db
@@ -18,6 +18,10 @@ from ..services.face_recognition import face_service  # Singleton instance
 from ..services.spreadsheet import build_excel_template, cell_str, is_valid_email, read_uploaded_spreadsheet
 
 router = APIRouter()
+
+# Automatic enrolment keeps a camera picture only when the face is this wide (pixels) and this certain.
+AUTO_MIN_FACE_WIDTH = 90
+AUTO_MIN_SCORE = 0.8
 
 
 def _create_student_and_user(
@@ -257,6 +261,29 @@ async def enroll_faces_zip(
     }
 
 
+@router.post("/face-check")
+def check_face(file: UploadFile = File(...), current_admin: User = Depends(deps.get_current_active_admin)):
+    """Is this camera picture good enough to enrol? The picture is not stored."""
+    contents = file.file.read()
+    img = cv2.imdecode(np.frombuffer(contents, np.uint8), cv2.IMREAD_COLOR) if contents else None
+    faces = face_service.preprocess_image(img) if img is not None else []
+    if not faces:
+        return {"status": "no_face", "turn": 0.0}
+
+    faces = sorted(faces, key=lambda f: f["box"][2], reverse=True)
+    width = faces[0]["box"][2]
+    if width < AUTO_MIN_FACE_WIDTH:
+        status = "too_far"
+    # A much smaller face is somebody far behind the student, not a second person at the camera.
+    elif len(faces) > 1 and faces[1]["box"][2] >= width / 2:
+        status = "many_faces"
+    elif faces[0]["score"] < AUTO_MIN_SCORE:
+        status = "not_clear"
+    else:
+        status = "ok"
+    return {"status": status, "turn": round(faces[0]["turn"], 3)}
+
+
 @router.post("/{student_id}/enroll")
 async def enroll_face(
     student_id: int,
@@ -362,7 +389,14 @@ def list_students(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    students = db.query(Student).order_by(Student.id).offset(skip).limit(limit).all()
+    students = (
+        db.query(Student)
+        .options(selectinload(Student.embeddings))
+        .order_by(Student.id)
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
     roll_numbers = [s.roll_number for s in students]
     user_map = (
         dict(db.query(User.username, User.id).filter(User.username.in_(roll_numbers), User.role == "student").all())

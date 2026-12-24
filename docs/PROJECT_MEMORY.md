@@ -2,15 +2,28 @@
 
 > Read this file first in future sessions to understand the current codebase, implemented features, constraints, and verification commands without scanning the full repo.
 
+## About the Project
+ClassGlance takes a whole class's attendance from one camera picture: it finds every face, matches each one to an enrolled student of the section, and marks them present. Admins manage students, sections, faculty and the timetable; faculty take attendance; students follow their own attendance and send requests.
+
+| Part | Tech stack |
+|---|---|
+| Frontend | React 19, Vite 7, Material UI 7, React Router 7, axios, react-webcam |
+| Backend | Python, FastAPI, SQLAlchemy 2, Alembic |
+| Face recognition | OpenCV: YuNet finds faces, SFace turns each into 128 numbers (CPU only) |
+| Database | PostgreSQL (Neon) when hosted, SQLite locally |
+| Login | JWT, PBKDF2-SHA256 password hashes |
+| Tests | pytest (142), Vitest (53), Playwright + axe |
+| Hosting | Vercel (frontend and backend, `classglance-api-inky.vercel.app`), Neon (database) |
+
 ## 1. Repository Layout
 - **`backend/app/api/`**: `auth.py`, `users.py`, `sections.py`, `students.py`, `attendance.py`, `timetable.py`, `audit.py`, `deps.py`
 - **`backend/app/core/`**: `config.py`, `database.py`, `security.py`
 - **`backend/app/models/models.py`** & **`backend/app/schemas/`**: SQLAlchemy models & Pydantic schemas (`auth`, `users`, `sections`, `attendance`, `timetable`)
-- **`backend/app/services/`**: `face_recognition.py` (YuNet+SFace), `embeddings.py`, `liveness.py`, `spreadsheet.py` (shared CSV/XLSX parser + workbook builder), `audit.py`, `email_service.py`
+- **`backend/app/services/`**: `face_recognition.py` (YuNet+SFace), `embeddings.py` (storage, matching and unsure-face suggestions), `attempt_limit.py` (login and OTP limits), `liveness.py`, `spreadsheet.py` (shared CSV/XLSX parser + workbook builder), `audit.py`, `email_service.py`
 - **`backend/alembic/`**: DB migrations (executed via `alembic upgrade head` in `render.yaml`)
 - **`frontend/src/pages/`**: `Landing.jsx` (`/`), `Login.jsx` (`/login`), `AdminDashboard.jsx` (`/admin`), `FacultyDashboard.jsx` (`/faculty`), `StudentDashboard.jsx` (`/student`)
 - **`frontend/src/features/admin/`**: `AnalyticsTab.jsx`, `AuditLogTab.jsx`, `BulkImportDialog.jsx`, `TimetableTab.jsx`
-- **`frontend/src/features/faculty/`**: `AnalyticsTab.jsx`, `PastSessionsTab.jsx`, `RequestsTab.jsx`, `SessionSummaryDialog.jsx`
+- **`frontend/src/features/faculty/`**: `AnalyticsTab.jsx`, `PastSessionsTab.jsx`, `RequestsTab.jsx`, `SessionSummaryDialog.jsx`, `UnsureFaces.jsx`
 - **`frontend/src/features/student/`**: `LeaveRequestDialog.jsx`, `SubjectSummaryCard.jsx`
 - **`frontend/src/components/`**: `layout/Navbar.jsx`, `layout/PageHeader.jsx`, `common/DemoRolePicker.jsx`, `common/AnalyticsView.jsx`, `common/BrandMark.jsx`, `common/EmptyState.jsx`, `common/Loader.jsx`, `PrivateRoute.jsx`, `ChangePassword.jsx`
 - **`frontend/src/utils/`**: `demoData.js` (client-side read-only demo adapter), `sessionManager.js` (per-role sessions), `csvDownload.js`, `dateRange.js`
@@ -41,9 +54,18 @@
 - **Student Dashboard & Leave Requests:**
   - Subject-wise attendance breakdown (`SubjectSummaryCard.jsx`), filtered log history (`status`, `start_date`, `end_date`), and `LeaveRequestDialog.jsx` with **Class Date** picker (`GET /attendance/my-sessions?date=...`) populating classes held on that date (or supporting advance leave when no class exists yet).
 - **Navbar & Profile:** Displays `full_name` (fallback `username`), role-aware profile dialog + change password, and explicit 1-click Logout button in the header.
-- **Deployment Config:** Free-tier architecture (`Vercel` frontend + `Render` FastAPI backend with `alembic upgrade head` in `render.yaml` + `Neon` Postgres + optional cron keepalive).
+- **Login and OTP Limits (`attempt_limit.py`):** 10 wrong passwords per account and network address, then `429` for 15 minutes; a reset code dies after 5 wrong tries; 5 codes per hour. Counted in the `auth_attempts` table.
+- **One Attendance Row per Student and Session:** unique rule `uq_attendance_student_session`; every write goes through `save_attendance()` in `attendance.py`.
+- **Safer Face Data:** embeddings are stored as a model tag plus 32-bit floats, not pickle. Migration `d2e3f4a5b6c7` converts old rows and removes duplicate attendance rows (keeps the first).
+- **Unsure Faces (`UnsureFaces.jsx`):** a score from `FACE_REVIEW_THRESHOLD` (0.30) up to the match limit asks the teacher *"Is this ...?"*. Yes marks Present through `/attendance/manual`; No marks nobody and does not ask about that student again in the session. The face picture is never stored.
+- **Deployment Config:** Free-tier architecture (`Vercel` frontend and FastAPI backend + `Neon` Postgres; `render.yaml` is kept as an alternative and runs `alembic upgrade head` in its build).
 
-## 3. Commands & Constraints
+## 3. What Is Next
+- [ ] Try live attendance and the unsure-face questions with a real webcam (so far tested with photos).
+- [ ] Before deploying the 2026-12-22 changes: back up the database, then run `alembic upgrade head` by hand against it. The live backend is on Vercel, which does not run migrations.
+- [ ] The old Render address (`classglance-xtby.onrender.com`) answers 404. Point any cron-job.org jobs at the Vercel address.
+
+## 4. Commands & Constraints
 - **Git constraint:** NEVER run `git push` or create PRs unless explicitly asked (`feat/local-enhancements` stays local unless requested).
 - **Keep DB clean:** Do not seed bulk sample rows directly into `backend/attendance.db`; use `samples/` or the demo seed (`python -m app.demo.seed`) on a demo-only database.
 - **Backend checks** (from `backend/`):

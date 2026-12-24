@@ -53,7 +53,7 @@ const theme = createTheme({
         divider: HAIRLINE,
     },
     typography: {
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        fontFamily: 'var(--font-sans)',
         h1: {
             fontSize: '2.25rem',
             fontWeight: 500,
@@ -131,13 +131,6 @@ const theme = createTheme({
                         transform: 'scale(0.98)',
                     },
                 },
-                containedPrimary: {
-                    backgroundColor: '#171717',
-                    color: '#ffffff',
-                    '&:hover': {
-                        backgroundColor: '#262626',
-                    },
-                },
                 outlined: {
                     borderColor: HAIRLINE,
                     color: '#171717',
@@ -153,7 +146,7 @@ const theme = createTheme({
                     fontSize: '0.9375rem',
                 },
                 sizeSmall: {
-                    height: 32,
+                    minHeight: 32,
                     padding: '4px 12px',
                     fontSize: '0.8125rem',
                 },
@@ -166,16 +159,27 @@ const theme = createTheme({
                         borderRadius: 8,
                         backgroundColor: '#ffffff',
                         transition: `border-color 150ms ${EASE}, background-color 150ms ${EASE}`,
+                        // Same strength as MUI's dropdowns, so text boxes and dropdowns match.
                         '& fieldset': {
-                            borderColor: HAIRLINE,
+                            borderColor: 'rgba(23, 23, 23, 0.23)',
                         },
                         '&:hover fieldset': {
-                            borderColor: 'rgba(23, 23, 23, 0.2)',
+                            borderColor: 'rgba(23, 23, 23, 0.5)',
                         },
                         '&.Mui-focused fieldset': {
                             borderColor: '#1d4ed8',
                             borderWidth: '1.5px',
                         },
+                    },
+                },
+            },
+        },
+        MuiSwitch: {
+            styleOverrides: {
+                switchBase: {
+                    // The off knob is white on a white card: outline it so it can be seen.
+                    '&:not(.Mui-checked) .MuiSwitch-thumb': {
+                        boxShadow: '0 0 0 1px rgba(23, 23, 23, 0.45)',
                     },
                 },
             },

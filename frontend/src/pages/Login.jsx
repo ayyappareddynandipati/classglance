@@ -5,6 +5,7 @@ import api from '../api/axios';
 import {
     Box,
     Button,
+    Chip,
     TextField,
     Typography,
     Alert,
@@ -43,7 +44,7 @@ const Login = () => {
     const [otpNotice, setOtpNotice] = useState('');
     const [otpError, setOtpError] = useState('');
     const [otpLoading, setOtpLoading] = useState(false);
-    const { login, logout } = useAuth();
+    const { user, login, logout } = useAuth();
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
@@ -64,7 +65,7 @@ const Login = () => {
                     navigateByRole(role);
                 }
             } else {
-                setError('Invalid username or password');
+                setError(result.message || 'Invalid username or password');
                 const form = document.getElementById('login-form');
                 form?.classList.add('animate-shake');
                 setTimeout(() => form?.classList.remove('animate-shake'), 400);
@@ -88,6 +89,15 @@ const Login = () => {
         alert('Password changed successfully! Please login again with your new password.');
         logout();
         setUsername('');
+        setPassword('');
+        setFirstLogin(false);
+    };
+
+    // Only the "Log out" button leaves the first-password dialog; Esc and clicks outside pass a reason.
+    const handlePasswordChangeCancel = (_event, reason) => {
+        if (reason) return;
+        setShowPasswordChange(false);
+        logout();
         setPassword('');
         setFirstLogin(false);
     };
@@ -178,7 +188,7 @@ const Login = () => {
                 {/* Left Column: Product Overview + Optical Frame Preview */}
                 <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', gap: 3 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                        <BrandMark size={22} color="#1d4ed8" />
+                        <BrandMark boxed />
                         <Typography variant="h6" sx={{ fontWeight: 500, color: 'text.primary' }}>
                             ClassGlance
                         </Typography>
@@ -235,6 +245,7 @@ const Login = () => {
                                 <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>
                                     CSE-A · Morning Lecture
                                 </Typography>
+                                <Chip label="Example" size="small" variant="outlined" />
                             </Box>
                             <Typography
                                 variant="caption"
@@ -296,7 +307,7 @@ const Login = () => {
                                             borderRadius: '4px',
                                             backgroundColor: 'success.main',
                                             color: '#ffffff',
-                                            fontSize: '0.6875rem',
+                                            fontSize: '0.75rem',
                                             fontFamily: "'IBM Plex Mono', monospace",
                                             whiteSpace: 'nowrap',
                                             fontVariantNumeric: 'tabular-nums',
@@ -344,7 +355,7 @@ const Login = () => {
                         }}
                     >
                         <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>
-                            <BrandMark size={20} color="#1d4ed8" />
+                            <BrandMark boxed />
                             <Typography variant="h6" sx={{ fontWeight: 500 }}>
                                 ClassGlance
                             </Typography>
@@ -510,7 +521,12 @@ const Login = () => {
                 </DialogActions>
             </Dialog>
 
-            <ChangePassword open={showPasswordChange} onClose={() => {}} onSuccess={handlePasswordChangeSuccess} />
+            <ChangePassword
+                open={showPasswordChange || Boolean(user?.first_login)}
+                onClose={handlePasswordChangeCancel}
+                onSuccess={handlePasswordChangeSuccess}
+                cancelLabel="Log out"
+            />
         </Box>
     );
 };

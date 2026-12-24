@@ -63,3 +63,28 @@ def test_small_faces_need_a_stronger_match():
     assert assign_matches([face], known, [10], face_thresholds=[0.5])[0][0] == 10
     assert threshold_for_face(20) == SMALL_FACE_THRESHOLD
     assert threshold_for_face(200) < SMALL_FACE_THRESHOLD
+
+
+def test_stored_embeddings_never_run_code(tmp_path):
+    marker = tmp_path / "ran.txt"
+
+    class Harmful:
+        def __reduce__(self):
+            return (open, (str(marker), "w"))
+
+    assert decode_embedding(pickle.dumps(Harmful())) is None
+    assert not marker.exists()
+
+
+def test_damaged_embeddings_are_ignored():
+    good = encode_embedding([3.0, 4.0])
+    assert decode_embedding(good[:-1]) is None  # cut short
+    assert decode_embedding(encode_embedding([])) is None
+    assert decode_embedding(encode_embedding([0.0, 0.0])) is None
+    assert decode_embedding(encode_embedding([float("nan"), 1.0])) is None
+
+
+def test_embedding_is_stored_as_plain_floats():
+    blob = encode_embedding(np.ones(128))
+    assert blob.endswith(np.ones(128, dtype="<f4").tobytes())
+    assert len(blob) < 600

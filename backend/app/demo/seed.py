@@ -39,16 +39,16 @@ DEMO_ACCOUNTS = (
     ("demo_admin", "admin", "Demo Admin"),
     ("demo_faculty", "faculty", "Dr. Rajesh Sharma"),
     # Students sign in with their roll number, and the app finds their record by it.
-    ("DEMO001", "student", "Aarav Sharma"),
+    ("DEMO001", "student", "Karthik Selvam"),
 )
 DEMO_USERNAMES = tuple(username for username, _role, _name in DEMO_ACCOUNTS)
 # One per face in the class photo, left to right. The first is the demo student's own record.
 DEMO_STUDENTS = (
-    ("DEMO001", "Aarav Sharma"),
-    ("DEMO002", "Priya Reddy"),
-    ("DEMO003", "Karthik Rao"),
-    ("DEMO004", "Ananya Iyer"),
-    ("DEMO005", "Rohan Verma"),
+    ("DEMO001", "Karthik Selvam"),
+    ("DEMO002", "Amara Okafor"),
+    ("DEMO003", "Rohan Malhotra"),
+    ("DEMO004", "David Leota"),
+    ("DEMO005", "Priya Reddy"),
 )
 # (weekday 0=Monday, subject, start, end) in IST
 TIMETABLE = (

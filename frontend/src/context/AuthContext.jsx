@@ -84,7 +84,9 @@ export const AuthProvider = ({ children }) => {
             return { success: true, first_login: Boolean(first_login), role };
         } catch (error) {
             console.error('Login failed', error);
-            return { success: false };
+            // 429: too many wrong passwords. The server says how long to wait.
+            const message = error.response?.status === 429 ? error.response.data?.detail : undefined;
+            return { success: false, message };
         }
     };
 

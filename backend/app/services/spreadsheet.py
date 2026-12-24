@@ -13,7 +13,7 @@ IMPORT_TEMPLATES = {
         "students_template.xlsx",
         "Students",
         ["name", "roll_number", "email", "section"],
-        [["Aarav Sharma", "CS24001", "aarav.sharma@example.com", "3rd Year - CSE - A"]],
+        [["David Leota", "CS24001", "david.leota@example.com", "3rd Year - CSE - A"]],
     ),
     "sections": (
         "sections_template.xlsx",

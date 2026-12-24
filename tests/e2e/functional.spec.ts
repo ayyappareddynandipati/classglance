@@ -17,10 +17,12 @@ test.describe('Pages and navigation', () => {
         });
     }
 
-    test('@core unknown route redirects to the landing page (no 404 screen)', async ({ page }) => {
+    test('@core unknown route shows the 404 page with a way home', async ({ page }) => {
         await page.goto('/this-page-does-not-exist');
-        await expect(page).toHaveURL(/\/$/);
+        await expect(page).toHaveTitle(/Page not found/);
         await expectNotBlank(page);
+        await page.getByRole('link', { name: 'Back to Home' }).click();
+        await expect(page).toHaveURL(/\/$/);
     });
 
     test('landing: every link resolves (anchors exist, routes answer 200)', async ({ page, request }) => {
@@ -179,7 +181,7 @@ test.describe('Live demo', () => {
         await page.goto('/faculty');
         await page.getByRole('button', { name: 'Try on sample class photo' }).click();
         await expect(page.getByText('Preview only — nothing was saved')).toBeVisible({ timeout: 45_000 });
-        for (const name of ['Aarav Sharma', 'Priya Reddy', 'Karthik Rao', 'Ananya Iyer', 'Rohan Verma']) {
+        for (const name of ['Karthik Selvam', 'Amara Okafor', 'Rohan Malhotra', 'David Leota', 'Priya Reddy']) {
             await expect(page.getByText(new RegExp(name))).toBeVisible();
         }
     });
@@ -224,11 +226,11 @@ test.describe('Live demo', () => {
         await useDemo(page, 'admin');
         await page.goto('/admin');
         await expect(page.getByText('Priya Reddy').first()).toBeVisible();
-        await page.getByPlaceholder('Search students').fill('Aarav');
-        await expect(page.getByText('Aarav Sharma').first()).toBeVisible();
+        await page.getByPlaceholder('Search students').fill('Karthik');
+        await expect(page.getByText('Karthik Selvam').first()).toBeVisible();
         await expect(page.getByText('Priya Reddy')).toHaveCount(0);
         await page.getByPlaceholder('Search students').fill('zzz-no-match');
-        await expect(page.getByText('Aarav Sharma')).toHaveCount(0);
+        await expect(page.getByText('Karthik Selvam')).toHaveCount(0);
     });
 
     test('demo student: leave/correction modal opens and Esc closes it', async ({ page }) => {

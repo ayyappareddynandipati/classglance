@@ -2,7 +2,8 @@ import secrets
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, selectinload
 
 from ..api import deps
 from ..core.database import get_db
@@ -16,6 +17,7 @@ from ..schemas.users import (
     UserResponse,
 )
 from ..services.audit import record_audit
+from ..services.password_rules import check_admin_password, check_lasting_password, is_public_password
 from ..services.spreadsheet import cell_str, is_valid_email, read_uploaded_spreadsheet
 
 router = APIRouter()
@@ -54,8 +56,11 @@ def create_user(
         raise HTTPException(status_code=400, detail="Username is required")
     if not user.password:
         raise HTTPException(status_code=400, detail="Password is required")
+    if user.role == "admin":
+        check_admin_password(user.password)
 
-    db_user = db.query(User).filter(User.username == username).first()
+    # "Rajesh.Kumar" and "rajesh.kumar" count as the same username.
+    db_user = db.query(User).filter(func.lower(User.username) == username.lower()).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Username already registered")
 
@@ -91,7 +96,8 @@ async def import_users(
     df = await read_uploaded_spreadsheet(file, required_any_of=[("username",)])
     fallback_password = (default_password or "").strip()
 
-    sections_by_name = {s.name.strip().lower(): s for s in db.query(Section).all()}
+    all_sections = db.query(Section).all()
+    sections_by_name = {s.name.strip().lower(): s for s in all_sections}
     existing_usernames = {u[0].strip().lower() for u in db.query(User.username).all()}
 
     created = []
@@ -119,9 +125,15 @@ async def import_users(
             errors.append(f"Row {row_num} ({username}): username already exists")
             continue
 
+        if raw_role == "admin" and is_public_password(raw_password):
+            errors.append(f"Row {row_num} ({username}): this password is publicly known, choose another for an admin")
+            continue
+
         assigned_sections: List[Section] = []
         missing_section = None
-        if raw_role == "faculty" and raw_sections and raw_sections.lower() not in {"all", "all sections"}:
+        if raw_role == "faculty" and raw_sections.lower() in {"all", "all sections"}:
+            assigned_sections = list(all_sections)
+        elif raw_role == "faculty" and raw_sections:
             tokens = [part.strip() for part in raw_sections.replace(";", ",").split(",") if part.strip()]
             seen_ids = set()
             for token in tokens:
@@ -137,7 +149,9 @@ async def import_users(
             errors.append(f"Row {row_num} ({username}): section '{missing_section}' not found")
             continue
 
-        initial_password = raw_password or fallback_password or secrets.token_urlsafe(8)
+        # The shared default is for faculty only; an admin login never gets a widely known password.
+        shared_password = fallback_password if raw_role == "faculty" else ""
+        initial_password = raw_password or shared_password or secrets.token_urlsafe(8)
         db_user = User(
             username=username,
             hashed_password=get_password_hash(initial_password),
@@ -188,7 +202,7 @@ def read_users(
     db: Session = Depends(get_db),
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
-    users = db.query(User).order_by(User.id).offset(skip).limit(limit).all()
+    users = db.query(User).options(selectinload(User.faculty_sections)).order_by(User.id).offset(skip).limit(limit).all()
     return [_serialize_user(u) for u in users]
 
 
@@ -222,7 +236,7 @@ def update_faculty_sections(
         current_admin.username,
         "faculty_sections_updated",
         target_label,
-        f"Sections: {', '.join(section_names) if section_names else 'All Sections'}",
+        f"Sections: {', '.join(section_names) if section_names else 'None'}",
     )
     return _serialize_user(target_user)
 
@@ -249,16 +263,17 @@ def delete_user(
 @router.post("/change-password")
 def change_password(
     password_data: PasswordChange,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(deps.get_signed_in_user),
     db: Session = Depends(get_db)
 ):
-    """Change user password"""
+    """Change user password. The one route that also works with a first password."""
     from ..core.security import verify_password
     
     # Verify old password
     if not verify_password(password_data.old_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect old password")
-    
+    check_lasting_password(db, current_user, password_data.new_password)
+
     # Update password
     current_user.hashed_password = get_password_hash(password_data.new_password)
     current_user.first_login = 0  # Mark as not first login
@@ -279,6 +294,10 @@ def reset_user_password(
 
     if not payload.new_password:
         raise HTTPException(status_code=400, detail="New password is required")
+    if target_user.role == "admin":
+        check_admin_password(payload.new_password)
+    if not payload.force_first_login:
+        check_lasting_password(db, target_user, payload.new_password)
 
     target_user.hashed_password = get_password_hash(payload.new_password)
     target_user.first_login = 1 if payload.force_first_login else 0

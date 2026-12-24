@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import BrandMark from '../common/BrandMark';
 import ChangePassword from '../ChangePassword';
 import { READ_ONLY_DEMO_EVENT } from '../../utils/demoData';
+import { nameInitial } from '../../utils/facultyLogin';
 import { ROLE_HOME_PATH } from '../../utils/sessionManager';
 
 const DEMO_ROLES = [
@@ -104,6 +105,7 @@ const Navbar = ({ title = 'ClassGlance' }) => {
                                     alignItems: 'center',
                                     gap: 1.25,
                                     textTransform: 'none',
+                                    minWidth: 'auto',
                                     px: 1.25,
                                     py: 0.5,
                                     borderRadius: '8px',
@@ -123,7 +125,7 @@ const Navbar = ({ title = 'ClassGlance' }) => {
                                         fontWeight: 500,
                                     }}
                                 >
-                                    {displayName.charAt(0).toUpperCase()}
+                                    {nameInitial(displayName)}
                                 </Avatar>
                                 <Box sx={{ textAlign: 'left', display: { xs: 'none', sm: 'block' } }}>
                                     <Typography
@@ -146,6 +148,11 @@ const Navbar = ({ title = 'ClassGlance' }) => {
                                 color={user.readOnly ? 'primary' : 'error'}
                                 startIcon={<Logout sx={{ fontSize: 16 }} />}
                                 onClick={handleLogout}
+                                sx={{
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap',
+                                    '& .MuiButton-startIcon': { display: { xs: 'none', sm: 'inherit' } },
+                                }}
                             >
                                 {user.readOnly ? 'Exit Demo' : 'Logout'}
                             </Button>
@@ -214,7 +221,7 @@ const Navbar = ({ title = 'ClassGlance' }) => {
                                         fontWeight: 500,
                                     }}
                                 >
-                                    {displayName.charAt(0).toUpperCase()}
+                                    {nameInitial(displayName)}
                                 </Avatar>
                                 <Box>
                                     <Typography variant="body1" sx={{ fontWeight: 500 }}>

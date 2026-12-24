@@ -27,11 +27,11 @@ const SubjectSummaryCard = ({ subjectSummary }) => {
                 </Typography>
             </Box>
             <TableContainer>
-                <Table size="small">
+                <Table size="small" sx={{ '& th, & td': { px: { xs: 1, sm: 2 } } }}>
                     <TableHead>
                         <TableRow>
                             <TableCell>Subject</TableCell>
-                            <TableCell>Attended / Sessions</TableCell>
+                            <TableCell>Attended</TableCell>
                             <TableCell>Rate</TableCell>
                             <TableCell>Status</TableCell>
                         </TableRow>

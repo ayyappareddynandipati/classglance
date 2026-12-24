@@ -1,6 +1,7 @@
 import React from 'react';
+import { Box } from '@mui/material';
 
-const BrandMark = ({ size = 20, color = '#1d4ed8' }) => (
+const Mark = ({ size, color }) => (
     <svg
         width={size}
         height={size}
@@ -25,5 +26,27 @@ const BrandMark = ({ size = 20, color = '#1d4ed8' }) => (
         />
     </svg>
 );
+
+/** The logo. `boxed` puts a white mark in a blue box (home and login pages). */
+const BrandMark = ({ size = 20, color = '#1d4ed8', boxed = false }) =>
+    boxed ? (
+        <Box
+            component="span"
+            sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                width: 36,
+                height: 36,
+                borderRadius: '10px',
+                backgroundColor: '#1d4ed8',
+            }}
+        >
+            <Mark size={22} color="#ffffff" />
+        </Box>
+    ) : (
+        <Mark size={size} color={color} />
+    );
 
 export default BrandMark;

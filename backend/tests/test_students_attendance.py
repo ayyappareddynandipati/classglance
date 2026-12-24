@@ -3,7 +3,7 @@ import io
 import openpyxl
 
 from app.models.models import AttendanceLog
-from tests.conftest import login
+from tests.conftest import first_sign_in, login
 
 
 def _create_section(client, headers, name="IT-A"):
@@ -65,9 +65,9 @@ def _seed_session(client, db, admin_headers):
 
 def test_student_sees_own_attendance(client, db, admin_headers):
     _seed_session(client, db, admin_headers)
-    token = login(client, "CS24201", "CS24201").json()["access_token"]
+    headers = first_sign_in(client, "CS24201", "CS24201")
 
-    res = client.get("/attendance/my-logs", headers={"Authorization": f"Bearer {token}"})
+    res = client.get("/attendance/my-logs", headers=headers)
 
     assert res.status_code == 200
     assert [log["session_id"] for log in res.json()] == ["s1"]

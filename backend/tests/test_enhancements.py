@@ -15,7 +15,7 @@ from alembic import command
 from app.api import attendance, auth, students
 from app.models.models import AttendanceLog, Embedding, Section, Student
 from app.services.embeddings import encode_embedding
-from tests.conftest import auth_header, login
+from tests.conftest import first_sign_in, login
 
 
 def _create_section(client, headers, name):
@@ -68,7 +68,7 @@ def test_faculty_section_assignment_and_restrictions(client, db, admin_headers):
     fac_id = created.json()["id"]
     assert created.json()["section_ids"] == [sec_a]
 
-    fac_headers = auth_header(client, "fac1", "pw")
+    fac_headers = first_sign_in(client, "fac1", "pw")
 
     # Faculty sees only SEC-A
     visible_sections = [s["id"] for s in client.get("/sections/", headers=fac_headers).json()]
@@ -160,8 +160,7 @@ def test_past_sessions_history_and_student_filters(client, db, admin_headers):
     assert client.get("/attendance/sessions?start_date=not-a-date", headers=admin_headers).status_code == 400
 
     # Student my-logs filters
-    stu_token = login(client, "R301", "R301").json()["access_token"]
-    stu_headers = {"Authorization": f"Bearer {stu_token}"}
+    stu_headers = first_sign_in(client, "R301", "R301")
     filtered_logs = client.get(
         "/attendance/my-logs?status=Present&start_date=2026-02-01&end_date=2026-02-28",
         headers=stu_headers,
@@ -297,7 +296,7 @@ def test_manual_attendance_subject_analytics_and_alerts(client, db, admin_header
     assert sessions[0]["present_count"] == 1
     assert sessions[0]["late_count"] == 1
 
-    stu_headers = auth_header(client, "R601", "R601")
+    stu_headers = first_sign_in(client, "R601", "R601")
     my_logs = client.get("/attendance/my-logs", headers=stu_headers).json()
     assert my_logs[0]["subject"] == "CS301"
 
@@ -526,12 +525,12 @@ def test_timetable_requests_summary_and_audit(client, admin_headers):
     )
     assert slot_b.status_code == 200
 
-    fac_headers = auth_header(client, "fac_tt", "pw")
+    fac_headers = first_sign_in(client, "fac_tt", "pw")
     visible_slots = client.get("/timetable/", headers=fac_headers).json()
     assert [s["subject"] for s in visible_slots] == ["CS301"]
 
     # Student submits leave request; faculty approves -> Excused log + subject summary
-    stu_headers = auth_header(client, "R920", "R920")
+    stu_headers = first_sign_in(client, "R920", "R920")
     req_res = client.post(
         "/attendance/requests",
         json={"session_id": "2026-12-19", "subject": "CS301", "request_type": "leave", "reason": "Medical"},
@@ -596,6 +595,16 @@ def test_bulk_sections_faculty_and_timetable_import(client, admin_headers):
     assert len(fac_body["created"][0]["section_ids"]) == 2
     assert login(client, "prof_aiml1", "TempPass@1").status_code == 200
     assert login(client, "prof_aiml2", "Custom#99").status_code == 200
+
+    # An admin row with no password must not get the shared faculty password
+    res_admin = client.post(
+        "/users/import",
+        data={"default_password": "TempPass@1"},
+        files={"file": ("admins.csv", b"username,role\nimported_admin,admin\n", "text/csv")},
+        headers=admin_headers,
+    )
+    assert res_admin.json()["created_count"] == 1
+    assert res_admin.json()["created"][0]["password"] != "TempPass@1"
 
     # 3. Timetable bulk import
     tt_csv = (
@@ -735,7 +744,7 @@ def test_student_my_sessions_filtered_by_date(client, db, admin_headers):
     )
     db.commit()
 
-    stu_headers = auth_header(client, "CS24010", "CS24010")
+    stu_headers = first_sign_in(client, "CS24010", "CS24010")
     on_dec19 = client.get("/attendance/my-sessions?date=2026-12-19", headers=stu_headers).json()
     assert len(on_dec19) == 1
     assert on_dec19[0]["session_id"] == "sess-dec19"
@@ -744,3 +753,23 @@ def test_student_my_sessions_filtered_by_date(client, db, admin_headers):
 
     on_dec20 = client.get("/attendance/my-sessions?date=2026-12-20", headers=stu_headers).json()
     assert on_dec20 == []
+
+
+def test_username_with_other_letter_case_is_already_taken(client, admin_headers):
+    def create(username):
+        body = {"username": username, "password": "Faculty@123", "role": "faculty"}
+        return client.post("/users/", json=body, headers=admin_headers)
+
+    assert create("rajesh.kumar").status_code == 200
+    again = create("Rajesh.Kumar")
+    assert again.status_code == 400
+    assert again.json()["detail"] == "Username already registered"
+    assert create("rajesh.reddy").status_code == 200
+
+
+def test_faculty_import_all_means_every_section_and_blank_means_none(client, db, admin_headers):
+    db.add_all([Section(name="CSE-A", academic_year="2026-2027"), Section(name="CSE-B", academic_year="2026-2027")])
+    db.commit()
+    rows = b"username,password,sections\nprof_all,Pass@123,All\nprof_none,Pass@123,\n"
+    res = client.post("/users/import", files={"file": ("faculty.csv", rows, "text/csv")}, headers=admin_headers)
+    assert [len(user["section_ids"]) for user in res.json()["created"]] == [2, 0]

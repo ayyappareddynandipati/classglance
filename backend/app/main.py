@@ -14,7 +14,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import attendance, audit, auth, demo, sections, students, timetable, users
-from app.api.deps import READ_ONLY_MESSAGE, ReadOnlyDemoError
+from app.api.deps import (
+    PASSWORD_CHANGE_MESSAGE,
+    READ_ONLY_MESSAGE,
+    PasswordChangeRequiredError,
+    ReadOnlyDemoError,
+)
 from app.core import config
 from app.core.database import get_db
 
@@ -37,6 +42,10 @@ async def validation_exception_handler(request, exc):
 @app.exception_handler(ReadOnlyDemoError)
 async def read_only_demo_handler(request, exc):
     return JSONResponse(status_code=403, content={"detail": READ_ONLY_MESSAGE, "readOnly": True})
+
+@app.exception_handler(PasswordChangeRequiredError)
+async def password_change_required_handler(request, exc):
+    return JSONResponse(status_code=403, content={"detail": PASSWORD_CHANGE_MESSAGE, "passwordChangeRequired": True})
 
 # CORS: comma-separated list in CORS_ORIGINS (e.g. your Vercel URL), local dev ports by default
 origins = [

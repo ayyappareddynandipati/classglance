@@ -1,14 +1,15 @@
+import base64
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import cv2
 import numpy as np
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..api import deps
 from ..core import config
-from ..core.database import get_db
+from ..core.database import dialect_insert, get_db
 from ..models.models import AttendanceLog, AttendanceRequest, AttendanceSession, Section, Student, User, now_ist
 from ..schemas.attendance import (
     AttendanceRequestReview,
@@ -22,7 +23,13 @@ from ..services.email_service import (
     send_attendance_marked_email,
     send_low_attendance_email,
 )
-from ..services.embeddings import MATCH_THRESHOLD, assign_matches, decode_embedding, threshold_for_face
+from ..services.embeddings import (
+    MATCH_THRESHOLD,
+    assign_matches,
+    decode_embedding,
+    suggest_matches,
+    threshold_for_face,
+)
 from ..services.face_recognition import face_service
 from ..services.liveness import liveness_verifier
 
@@ -69,15 +76,33 @@ def _upsert_session_metadata(
             db.commit()
         return
 
-    db.add(
-        AttendanceSession(
-            session_id=session_id,
-            section_id=section_id,
-            subject=cleaned_subject,
-            faculty_id=faculty_id,
-        )
+    # Another request may create the same session at this moment; the first one wins.
+    db.execute(
+        dialect_insert(db, AttendanceSession)
+        .values(session_id=session_id, section_id=section_id, subject=cleaned_subject, faculty_id=faculty_id)
+        .on_conflict_do_nothing(index_elements=[AttendanceSession.session_id])
     )
     db.commit()
+
+
+def save_attendance(
+    db: Session, student_id: int, session_id: str, status: str, confidence: float, *, overwrite: bool
+) -> bool:
+    """Save a student's status for a session, keeping one row per student and session.
+
+    If the row exists, its status is replaced when `overwrite` is true and left alone otherwise.
+    One database step decides this, so requests arriving together cannot create two rows.
+    Returns True if a row was added or changed. The caller commits.
+    """
+    statement = dialect_insert(db, AttendanceLog).values(
+        student_id=student_id, session_id=session_id, status=status, confidence_score=confidence
+    )
+    one_row = [AttendanceLog.student_id, AttendanceLog.session_id]
+    if overwrite:
+        statement = statement.on_conflict_do_update(index_elements=one_row, set_={"status": status})
+    else:
+        statement = statement.on_conflict_do_nothing(index_elements=one_row)
+    return db.execute(statement.returning(AttendanceLog.id)).scalar() is not None
 
 
 def _compute_analytics_rows(
@@ -92,28 +117,32 @@ def _compute_analytics_rows(
     if section_id is not None:
         section_query = section_query.filter(Section.id == section_id)
     sections = section_query.all()
+    section_ids = [sec.id for sec in sections]
+
+    # Three queries for all sections together, not three per section.
+    students_by_section: dict[int, list[Student]] = {}
+    for student in db.query(Student).filter(Student.section_id.in_(section_ids)).order_by(Student.roll_number):
+        students_by_section.setdefault(student.section_id, []).append(student)
+
+    sessions_by_section: dict[int, set[str]] = {}
+    for sec_id, sid in db.query(AttendanceSession.section_id, AttendanceSession.session_id).filter(
+        AttendanceSession.section_id.in_(section_ids)
+    ):
+        sessions_by_section.setdefault(sec_id, set()).add(sid)
+
+    logs_by_student: dict[int, dict[str, str]] = {}
+    for sec_id, student_id, sid, status in (
+        db.query(Student.section_id, AttendanceLog.student_id, AttendanceLog.session_id, AttendanceLog.status)
+        .join(Student, AttendanceLog.student_id == Student.id)
+        .filter(Student.section_id.in_(section_ids))
+    ):
+        sessions_by_section.setdefault(sec_id, set()).add(sid)
+        logs_by_student.setdefault(student_id, {})[sid] = status
 
     results = []
     for sec in sections:
-        students = db.query(Student).filter(Student.section_id == sec.id).order_by(Student.roll_number).all()
-        if not students:
-            continue
-
-        student_ids = [s.id for s in students]
-        logs = db.query(AttendanceLog).filter(AttendanceLog.student_id.in_(student_ids)).all()
-        session_ids_from_logs = {log.session_id for log in logs}
-        session_ids_from_meta = {
-            row[0] for row in db.query(AttendanceSession.session_id).filter(AttendanceSession.section_id == sec.id).all()
-        }
-        all_session_ids = session_ids_from_logs | session_ids_from_meta
-        total_sessions = len(all_session_ids)
-
-        logs_by_student: dict[int, dict[str, str]] = {}
-        for log in logs:
-            student_sessions = logs_by_student.setdefault(log.student_id, {})
-            student_sessions[log.session_id] = log.status
-
-        for student in students:
+        total_sessions = len(sessions_by_section.get(sec.id, ()))
+        for student in students_by_section.get(sec.id, []):
             status_map = logs_by_student.get(student.id, {})
             present_count = sum(1 for st in status_map.values() if st == "Present")
             late_count = sum(1 for st in status_map.values() if st == "Late")
@@ -140,15 +169,27 @@ def _compute_analytics_rows(
     return results
 
 
+def _face_photo(img, box) -> Optional[str]:
+    """A small picture of one face, as a data URL for the teacher's screen. It is never stored."""
+    x, y, width, height = (int(value) for value in box)
+    margin = max(width, height) // 4
+    crop = img[max(0, y - margin) : y + height + margin, max(0, x - margin) : x + width + margin]
+    if crop.size == 0:
+        return None
+    ok, jpeg = cv2.imencode(".jpg", _shrink_to(crop, 160))
+    return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode() if ok else None
+
+
 def match_faces_in_image(db: Session, img, section_id: int) -> list[dict]:
     """Detect faces and match each to at most one enrolled student of the section.
 
-    Returns one dict per face: bbox, face_img, student (Student or None), confidence, too_small.
+    Returns one dict per face: bbox, face_img, student (Student or None), confidence, too_small, and
+    suggestion (who an unmatched face might be, for the teacher to check, or None).
     Writes nothing.
     """
     faces = face_service.preprocess_image(img)
     # Load every current-model embedding for this section into one matrix.
-    students = {s.id: s for s in db.query(Student).filter(Student.section_id == section_id).all()}
+    students = {s.id: s for s in db.query(Student).options(selectinload(Student.embeddings)).filter(Student.section_id == section_id).all()}
     known_vectors, known_owner_ids = [], []
     for student in students.values():
         for embed in student.embeddings:
@@ -161,6 +202,7 @@ def match_faces_in_image(db: Session, img, section_id: int) -> list[dict]:
     face_vectors = [face_service.generate_embedding(face["face_img"]) for face in faces]
     face_thresholds = [threshold_for_face(face["box"][2]) for face in faces]
     matches = assign_matches(face_vectors, known_matrix, known_owner_ids, face_thresholds=face_thresholds)
+    suggested = suggest_matches(face_vectors, known_matrix, known_owner_ids, matches)
     return [
         {
             "bbox": face["box"],
@@ -168,9 +210,17 @@ def match_faces_in_image(db: Session, img, section_id: int) -> list[dict]:
             "student": students[student_id] if student_id is not None else None,
             "confidence": similarity,
             "too_small": student_id is None and face_thresholds[i] > MATCH_THRESHOLD,
+            "suggestion": _suggestion(img, face["box"], students[suggested[i]]) if suggested[i] is not None else None,
         }
         for i, (face, (student_id, similarity)) in enumerate(zip(faces, matches, strict=True))
     ]
+
+
+def _suggestion(img, box, student: Student) -> dict:
+    return {
+        "student": {"id": student.id, "name": student.name, "roll_number": student.roll_number},
+        "photo": _face_photo(img, box),
+    }
 
 
 def _unknown_face(match: dict) -> dict:
@@ -182,6 +232,7 @@ def _unknown_face(match: dict) -> dict:
         "roll_number": None,
         "confidence": match["confidence"],
         "too_small": match["too_small"],
+        "suggestion": match["suggestion"],
     }
 
 
@@ -277,10 +328,18 @@ async def recognize_faces(
         else [True for _ in faces]
     )
 
+    already_marked = {
+        student_id
+        for (student_id,) in db.query(AttendanceLog.student_id).filter(AttendanceLog.session_id == session_id)
+    }
+
     response_data = []
     for i, (face, match) in enumerate(zip(faces, matched, strict=True)):
         student, similarity = match["student"], match["confidence"]
         if student is None:
+            suggestion = match["suggestion"]
+            if suggestion and (not liveness_flags[i] or suggestion["student"]["id"] in already_marked):
+                match["suggestion"] = None
             response_data.append(_unknown_face(match) | {"liveness_verified": liveness_flags[i]})
             continue
         student_id = student.id
@@ -300,36 +359,19 @@ async def recognize_faces(
             continue
 
         # A student seen again in the same session is logged only once.
-        existing_log = (
-            db.query(AttendanceLog)
-            .filter(
-                AttendanceLog.session_id == session_id,
-                AttendanceLog.student_id == student_id,
-            )
-            .first()
-        )
+        newly_marked = save_attendance(db, student_id, session_id, "Present", similarity, overwrite=False)
+        db.commit()
 
-        if not existing_log:
-            log = AttendanceLog(
-                student_id=student_id,
-                session_id=session_id,
-                status="Present",
-                confidence_score=similarity,
+        if newly_marked and student.email:
+            background_tasks.add_task(
+                send_attendance_marked_email,
+                student.email,
+                student.name,
+                session_id,
+                now_ist(),
+                section_name,
+                faculty_name,
             )
-            db.add(log)
-            db.commit()
-            db.refresh(log)
-
-            if student.email:
-                background_tasks.add_task(
-                    send_attendance_marked_email,
-                    student.email,
-                    student.name,
-                    session_id,
-                    log.timestamp,
-                    section_name,
-                    faculty_name,
-                )
 
         response_data.append(
             {
@@ -366,23 +408,13 @@ def manual_attendance_override(
 
     _upsert_session_metadata(db, payload.session_id, payload.section_id, payload.subject, current_staff.id)
 
+    save_attendance(db, student.id, payload.session_id, payload.status, 1.0, overwrite=True)
+    db.commit()
     log = (
         db.query(AttendanceLog)
         .filter(AttendanceLog.session_id == payload.session_id, AttendanceLog.student_id == student.id)
-        .first()
+        .one()
     )
-    if log:
-        log.status = payload.status
-    else:
-        log = AttendanceLog(
-            student_id=student.id,
-            session_id=payload.session_id,
-            status=payload.status,
-            confidence_score=1.0,
-        )
-        db.add(log)
-    db.commit()
-    db.refresh(log)
     detail_parts = [f"Status: {log.status}"]
     if payload.subject:
         detail_parts.append(f"Subject: {payload.subject}")
@@ -1036,22 +1068,7 @@ def review_attendance_request(
     if payload.status == "Approved" and student:
         new_log_status = "Excused" if req.request_type == "leave" else "Present"
         _upsert_session_metadata(db, req.session_id, student.section_id, req.subject, current_staff.id)
-        existing_log = (
-            db.query(AttendanceLog)
-            .filter(AttendanceLog.session_id == req.session_id, AttendanceLog.student_id == student.id)
-            .first()
-        )
-        if existing_log:
-            existing_log.status = new_log_status
-        else:
-            db.add(
-                AttendanceLog(
-                    student_id=student.id,
-                    session_id=req.session_id,
-                    status=new_log_status,
-                    confidence_score=1.0,
-                )
-            )
+        save_attendance(db, student.id, req.session_id, new_log_status, 1.0, overwrite=True)
 
     db.commit()
     record_audit(

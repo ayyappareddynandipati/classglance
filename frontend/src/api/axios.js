@@ -76,6 +76,13 @@ api.interceptors.response.use(
         if (error?.response?.status === 403 && error?.response?.data?.readOnly) {
             window.dispatchEvent(new CustomEvent(READ_ONLY_DEMO_EVENT));
         }
+        if (error?.response?.status === 403 && error?.response?.data?.passwordChangeRequired) {
+            // An admin reset this password while the user was signed in: sign in again and choose a new one.
+            removeSessionForRole(resolveRoleContext());
+            if (window.location.pathname !== '/login') {
+                window.location.href = '/login';
+            }
+        }
         if (error?.response?.status === 401) {
             const activeSession = getStoredSessions()[resolveRoleContext()];
             if (activeSession?.readOnly) {
