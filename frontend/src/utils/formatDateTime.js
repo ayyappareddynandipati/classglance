@@ -10,3 +10,18 @@ export const formatDateTime = (value) => {
         minute: '2-digit',
     });
 };
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "2026-12-24" becomes "24/12/2026". */
+export const formatDate = (day) => (day || '').replace(DAY, '$3/$2/$1');
+
+/**
+ * A readable name for a session code. A class is saved under its start time, a leave under its day:
+ * "2026-12-23T03:30:00.000Z" becomes "23/12/2026, 09:00 am" and "2026-12-24" becomes "24/12/2026".
+ */
+export const formatSession = (sessionId) => {
+    if (!sessionId) return 'N/A';
+    if (DAY.test(sessionId)) return formatDate(sessionId);
+    return /^\d{4}-\d{2}-\d{2}T/.test(sessionId) ? formatDateTime(sessionId) : sessionId;
+};

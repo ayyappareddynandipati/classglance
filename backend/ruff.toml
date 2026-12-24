@@ -1,5 +1,5 @@
 # Ruff linter config: https://docs.astral.sh/ruff/
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 
 [lint]

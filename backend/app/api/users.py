@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..api import deps
 from ..core.database import get_db
 from ..core.security import get_password_hash
-from ..models.models import FacultySection, Section, User
+from ..models.models import AttendanceSession, FacultySection, Section, TimetableSlot, User
 from ..schemas.users import (
     AdminPasswordReset,
     FacultySectionsUpdate,
@@ -17,6 +17,7 @@ from ..schemas.users import (
     UserResponse,
 )
 from ..services.audit import record_audit
+from ..services.form_checks import optional_email, required
 from ..services.password_rules import check_admin_password, check_lasting_password, is_public_password
 from ..services.spreadsheet import cell_str, is_valid_email, read_uploaded_spreadsheet
 
@@ -51,11 +52,12 @@ def create_user(
     db: Session = Depends(get_db),
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
-    username = (user.username or "").strip()
-    if not username:
-        raise HTTPException(status_code=400, detail="Username is required")
-    if not user.password:
-        raise HTTPException(status_code=400, detail="Password is required")
+    username = required(user.username, "Username is required")
+    required(user.password, "Password is required")
+    email = optional_email(user.email) or None
+    # Student logins are made together with the student, never here.
+    if user.role not in {"faculty", "admin"}:
+        raise HTTPException(status_code=400, detail="Role must be faculty or admin")
     if user.role == "admin":
         check_admin_password(user.password)
 
@@ -68,7 +70,6 @@ def create_user(
 
     hashed_password = get_password_hash(user.password)
     full_name = (user.full_name or "").strip() or None
-    email = (user.email or "").strip() or None
     db_user = User(
         username=username,
         hashed_password=hashed_password,
@@ -202,7 +203,10 @@ def read_users(
     db: Session = Depends(get_db),
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
-    users = db.query(User).options(selectinload(User.faculty_sections)).order_by(User.id).offset(skip).limit(limit).all()
+    query = db.query(User).options(selectinload(User.faculty_sections))
+    if current_admin.is_demo:
+        query = query.filter(User.is_demo == 1)
+    users = query.order_by(User.id).offset(skip).limit(limit).all()
     return [_serialize_user(u) for u in users]
 
 
@@ -254,6 +258,9 @@ def delete_user(
     deleted_username = db_user.username
     deleted_role = db_user.role
     target_label = f"{db_user.full_name} ({deleted_username})" if db_user.full_name else deleted_username
+    # Past classes and timetable slots stay; Postgres refuses the delete while they still point at the teacher.
+    for model in (AttendanceSession, TimetableSlot):
+        db.query(model).filter(model.faculty_id == db_user.id).update({"faculty_id": None})
     db.delete(db_user)
     db.commit()
     record_audit(db, current_admin.username, "user_deleted", target_label, f"Role: {deleted_role}")
@@ -292,8 +299,7 @@ def reset_user_password(
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    if not payload.new_password:
-        raise HTTPException(status_code=400, detail="New password is required")
+    required(payload.new_password, "New password is required")
     if target_user.role == "admin":
         check_admin_password(payload.new_password)
     if not payload.force_first_login:

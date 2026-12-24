@@ -6,6 +6,7 @@ from typing import List, Optional
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from ..api import deps
@@ -15,6 +16,7 @@ from ..models.models import Embedding, Section, Student, User
 from ..services.audit import record_audit
 from ..services.embeddings import encode_embedding, is_current_embedding
 from ..services.face_recognition import face_service  # Singleton instance
+from ..services.form_checks import optional_email, required
 from ..services.spreadsheet import build_excel_template, cell_str, is_valid_email, read_uploaded_spreadsheet
 
 router = APIRouter()
@@ -45,6 +47,19 @@ def _create_student_and_user(
     return student
 
 
+def _refuse_used_roll_number(db: Session, roll_number: str, student: Optional[Student] = None) -> None:
+    """The roll number is also the username. "cs1" and "CS1" count as the same. `student` is the one being edited."""
+    same_roll = db.query(Student).filter(func.lower(Student.roll_number) == roll_number.lower())
+    same_login = db.query(User).filter(func.lower(User.username) == roll_number.lower())
+    if student:
+        same_roll = same_roll.filter(Student.id != student.id)
+        same_login = same_login.filter(User.username != student.roll_number)
+    if same_roll.first():
+        raise HTTPException(status_code=400, detail="Student with this roll number already exists")
+    if same_login.first():
+        raise HTTPException(status_code=400, detail="User account with this roll number already exists")
+
+
 @router.post("/", response_model=dict)
 def create_student(
     name: str = Form(...),
@@ -54,24 +69,14 @@ def create_student(
     db: Session = Depends(get_db),
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
-    roll_number = (roll_number or "").strip()
-    name = (name or "").strip()
-    email = (email or "").strip()
-
-    if not roll_number:
-        raise HTTPException(status_code=400, detail="Roll number is required")
-    if not name:
-        raise HTTPException(status_code=400, detail="Student name is required")
+    roll_number = required(roll_number, "Roll number is required")
+    name = required(name, "Student name is required")
+    email = optional_email(email)
 
     section = db.query(Section).filter(Section.id == section_id).first()
     if not section:
         raise HTTPException(status_code=404, detail="Section not found. Please create the section first.")
-
-    if db.query(Student).filter(Student.roll_number == roll_number).first():
-        raise HTTPException(status_code=400, detail="Student with this roll number already exists")
-
-    if db.query(User).filter(User.username == roll_number).first():
-        raise HTTPException(status_code=400, detail="User account with this roll number already exists")
+    _refuse_used_roll_number(db, roll_number)
 
     student = _create_student_and_user(db, name, roll_number, email, section_id)
     db.commit()
@@ -111,8 +116,8 @@ async def import_students(
 
     sections_by_id = {s.id: s for s in db.query(Section).all()}
     sections_by_name = {s.name.strip().lower(): s for s in sections_by_id.values()}
-    existing_rolls = {r[0] for r in db.query(Student.roll_number).all()}
-    existing_usernames = {u[0] for u in db.query(User.username).all()}
+    taken = {r[0].lower() for r in db.query(Student.roll_number).all()}
+    taken |= {u[0].lower() for u in db.query(User.username).all()}
 
     created = []
     errors = []
@@ -150,13 +155,12 @@ async def import_students(
             errors.append(f"Row {row_num} ({roll_number}): valid section is required")
             continue
 
-        if roll_number in existing_rolls or roll_number in existing_usernames:
+        if roll_number.lower() in taken:
             errors.append(f"Row {row_num} ({roll_number}): already exists")
             continue
 
         _create_student_and_user(db, name, roll_number, email, target_section_id)
-        existing_rolls.add(roll_number)
-        existing_usernames.add(roll_number)
+        taken.add(roll_number.lower())
         created.append({"name": name, "roll_number": roll_number, "section_id": target_section_id})
 
     db.commit()
@@ -387,16 +391,14 @@ def list_students(
     skip: int = 0,
     limit: Optional[int] = None,  # None = every row; the dashboards filter and count client-side
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_staff: User = Depends(deps.get_current_staff),
 ):
-    students = (
-        db.query(Student)
-        .options(selectinload(Student.embeddings))
-        .order_by(Student.id)
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
+    """Teachers get the students of their own sections, admins get everyone, students get nothing."""
+    query = db.query(Student).options(selectinload(Student.embeddings))
+    allowed = deps.get_faculty_assigned_section_ids(db, current_staff)
+    if allowed is not None:
+        query = query.filter(Student.section_id.in_(allowed))
+    students = query.order_by(Student.id).offset(skip).limit(limit).all()
     roll_numbers = [s.roll_number for s in students]
     user_map = (
         dict(db.query(User.username, User.id).filter(User.username.in_(roll_numbers), User.role == "student").all())
@@ -432,31 +434,31 @@ def update_student(
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
 
+    # Check everything first, so a refused form changes nothing.
+    if name is not None:
+        name = required(name, "Student name is required")
+    if roll_number is not None:
+        roll_number = required(roll_number, "Roll number is required")
+        _refuse_used_roll_number(db, roll_number, student)
+    if email is not None:
+        email = optional_email(email)
+    if section_id is not None and not db.query(Section).filter(Section.id == section_id).first():
+        raise HTTPException(status_code=404, detail="Section not found")
+
+    user = db.query(User).filter(User.username == student.roll_number).first()
     if name is not None:
         student.name = name
-        user = db.query(User).filter(User.username == student.roll_number).first()
         if user:
-            user.full_name = name.strip() or None
+            user.full_name = name
     if roll_number is not None:
-        if student.roll_number != roll_number:
-            existing_student = db.query(Student).filter(Student.roll_number == roll_number).first()
-            if existing_student:
-                raise HTTPException(status_code=400, detail="Student with this roll number already exists")
-
-            user = db.query(User).filter(User.username == student.roll_number).first()
-            if user:
-                user.username = roll_number
-
         student.roll_number = roll_number
+        if user:
+            user.username = roll_number
     if email is not None:
         student.email = email
-        user = db.query(User).filter(User.username == student.roll_number).first()
         if user:
-            user.email = email.strip() or None
+            user.email = email or None
     if section_id is not None:
-        section = db.query(Section).filter(Section.id == section_id).first()
-        if not section:
-            raise HTTPException(status_code=404, detail="Section not found")
         student.section_id = section_id
 
     db.commit()

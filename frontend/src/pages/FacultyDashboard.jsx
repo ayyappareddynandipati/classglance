@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Webcam from 'react-webcam';
 import api from '../api/axios';
 import {
+    Alert,
     Box,
     Button,
     Typography,
@@ -59,9 +60,25 @@ import FacultyAnalyticsTab from '../features/faculty/AnalyticsTab';
 import RequestsTab from '../features/faculty/RequestsTab';
 import SessionSummaryDialog from '../features/faculty/SessionSummaryDialog';
 import UnsureFaces from '../features/faculty/UnsureFaces';
+import { addToPreview } from '../features/faculty/demoPreview';
+import { alertError } from '../utils/apiError';
 import { getLast30DaysRange } from '../utils/dateRange';
+import useAutoLoad from '../hooks/useAutoLoad';
 import usePageTitle from '../hooks/usePageTitle';
 import { formatDateTime } from '../utils/formatDateTime';
+import { DEFAULT_THRESHOLD, isValidThreshold } from '../utils/formRules';
+
+const ImageInput = ({ onChange }) => (
+    <input
+        type="file"
+        hidden
+        accept="image/*"
+        onChange={(event) => {
+            onChange(event);
+            event.target.value = ''; // so the same photo can be chosen again
+        }}
+    />
+);
 
 const getDefaultHistoryFilters = () => ({
     section_id: '',
@@ -96,13 +113,13 @@ const FacultyDashboard = () => {
     const [uploadedImageSrc, setUploadedImageSrc] = useState(null); // Added state for image preview
     // Live demo: recognition runs as a preview that saves nothing.
     const isDemo = Boolean(user?.readOnly);
-    const [demoPreviewFaces, setDemoPreviewFaces] = useState(null);
+    const [demoPreview, setDemoPreview] = useState(null); // { rows, others }, see demoPreview.js
+    const [photoBusy, setPhotoBusy] = useState(false); // a chosen photo is being checked
     const [sections, setSections] = useState([]);
     const [selectedSection, setSelectedSection] = useState('');
     const [summaryOpen, setSummaryOpen] = useState(false);
     const [sessionSummary, setSessionSummary] = useState(null);
     const [summaryFilter, setSummaryFilter] = useState('absent');
-    const [isRecognizing, setIsRecognizing] = useState(false);
     const [isCompletingSession, setIsCompletingSession] = useState(false);
     const [activeTab, setActiveTab] = useState(0);
     const [sidePanelView, setSidePanelView] = useState('attendance');
@@ -115,13 +132,16 @@ const FacultyDashboard = () => {
     const [requireLiveness, setRequireLiveness] = useState(false);
     const [cameras, setCameras] = useState([{ deviceId: 'default', label: 'Default Camera' }]);
     const [selectedCameraId, setSelectedCameraId] = useState('default');
+    // Only a camera the teacher chose is asked for by id. Asking for the default one by its id, once
+    // the browser tells it, would restart the running camera.
+    const [pickedCameraId, setPickedCameraId] = useState(null);
     const [cameraMountKey, setCameraMountKey] = useState(0);
     const [sectionStudents, setSectionStudents] = useState([]);
     const [manualStudentId, setManualStudentId] = useState('');
     const [manualStatus, setManualStatus] = useState('Present');
     const [analyticsData, setAnalyticsData] = useState({ threshold: 75, students: [], defaulters_count: 0 });
     const [analyticsSectionId, setAnalyticsSectionId] = useState('');
-    const [analyticsThreshold, setAnalyticsThreshold] = useState(75);
+    const [analyticsThreshold, setAnalyticsThreshold] = useState(DEFAULT_THRESHOLD);
     const [isSendingAlerts, setIsSendingAlerts] = useState(false);
     const [captureIntervalMs, setCaptureIntervalMs] = useState(1000);
     const [autoPauseComplete, setAutoPauseComplete] = useState(true);
@@ -135,7 +155,13 @@ const FacultyDashboard = () => {
     const uploadedImgRef = useRef(null);
     const intervalRef = useRef(null);
     const timerRef = useRef(null);
-    const recognitionInFlightRef = useRef(false);
+    const recognitionsRef = useRef(0); // pictures waiting for an answer
+    const photoRunRef = useRef(0); // changes when an answer to an older photo must be ignored
+    const photoBusyRef = useRef(false);
+    const markingRef = useRef(new Set()); // manual changes being saved
+    const logsAskedRef = useRef(0);
+    const logsShownRef = useRef(0);
+    const historyAskedRef = useRef(0);
     const isSessionActiveRef = useRef(false);
     const sessionIdRef = useRef(null);
     const sectionIdRef = useRef(selectedSection);
@@ -159,7 +185,8 @@ const FacultyDashboard = () => {
         requireLivenessRef.current = requireLiveness;
     }, [requireLiveness]);
 
-    const refreshCameras = async () => {
+    const refreshCameras = async (stream) => {
+        const inUse = stream?.getVideoTracks?.()[0]?.getSettings?.().deviceId;
         if (!navigator.mediaDevices?.enumerateDevices) return;
         try {
             const devices = await navigator.mediaDevices.enumerateDevices();
@@ -174,9 +201,9 @@ const FacultyDashboard = () => {
                 label: cam.label || (videoDevices.length === 1 ? 'Default Camera' : `Camera ${idx + 1}`),
             }));
             setCameras(normalized);
-            setSelectedCameraId((prev) =>
-                normalized.some((c) => c.deviceId === prev) ? prev : normalized[0].deviceId,
-            );
+            const known = (id) => normalized.some((cam) => cam.deviceId === id);
+            setSelectedCameraId((prev) => [inUse, prev].find(known) || normalized[0].deviceId);
+            setPickedCameraId((prev) => (known(prev) ? prev : null));
         } catch {
             // Camera permission may not be granted yet
         }
@@ -242,6 +269,29 @@ const FacultyDashboard = () => {
         };
     }, [isSessionActive, uploadedImageSrc]);
 
+    /** False once the session was stopped or another one started: its late answers must be ignored. */
+    const isCurrent = (id) => isSessionActiveRef.current && sessionIdRef.current === id;
+
+    const clearFaceBoxes = () => {
+        const canvas = canvasRef.current;
+        canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    };
+
+    /** Forget the photo on the screen and ignore an answer that is still on its way. */
+    const dropPhoto = () => {
+        photoRunRef.current += 1;
+        photoBusyRef.current = false;
+        setPhotoBusy(false);
+        setUploadedImageSrc(null);
+        setDetectedFaces([]);
+        clearFaceBoxes();
+    };
+
+    const clearPreview = () => {
+        dropPhoto();
+        setDemoPreview(null);
+    };
+
     const resetUnsureFaces = () => {
         rejectedStudentIdsRef.current = new Set();
         setUnsureFaces([]);
@@ -256,7 +306,7 @@ const FacultyDashboard = () => {
                 ? { ...face, suggestion: null }
                 : face,
         );
-        if (isSessionActiveRef.current && sessionIdRef.current === forSessionId) {
+        if (isCurrent(forSessionId)) {
             setUnsureFaces((prev) => {
                 const asked = new Set(prev.map((item) => item.student.id));
                 const added = open
@@ -282,6 +332,7 @@ const FacultyDashboard = () => {
     };
 
     const startSession = (overrideSectionId = null, overrideSubject = null) => {
+        if (isSessionActiveRef.current || isCompletingSession) return;
         const sid = new Date().toISOString();
         if (overrideSectionId) {
             setSelectedSection(overrideSectionId);
@@ -298,18 +349,24 @@ const FacultyDashboard = () => {
         setAutoPausedNotice(false);
         setLogs([]);
         setSidePanelView('attendance');
-        setDetectedFaces([]);
+        clearPreview();
         resetUnsureFaces();
-        setUploadedImageSrc(null);
         if (intervalRef.current) clearInterval(intervalRef.current);
         intervalRef.current = setInterval(captureAndSend, captureIntervalMs);
     };
 
     const stopSession = async () => {
+        if (!isSessionActiveRef.current) return;
+        // Remember what ends here: the waiting below takes time.
+        const endedSessionId = sessionIdRef.current;
+        const endedSectionId = sectionIdRef.current;
+        const endedSubject = subjectRef.current;
+        const mustComplete = Boolean(endedSessionId && endedSectionId && !isDemo);
+
         isSessionActiveRef.current = false;
         setIsSessionActive(false);
-        setUploadedImageSrc(null);
-        setDetectedFaces([]);
+        setIsCompletingSession(mustComplete);
+        dropPhoto();
         resetUnsureFaces();
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
@@ -323,157 +380,156 @@ const FacultyDashboard = () => {
         if (mediaStream?.getTracks) {
             mediaStream.getTracks().forEach((track) => track.stop());
         }
-        if (canvasRef.current) {
-            const ctx = canvasRef.current.getContext('2d');
-            ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-        }
 
-        while (recognitionInFlightRef.current) {
+        if (!mustComplete) return;
+        // The last picture must be saved before the others are marked absent.
+        while (recognitionsRef.current > 0) {
             await new Promise((resolve) => setTimeout(resolve, 100));
         }
 
-        const currentSessionId = sessionIdRef.current;
-        const currentSectionId = sectionIdRef.current;
-
-        if (currentSessionId && currentSectionId && !isDemo) {
-            try {
-                setIsCompletingSession(true);
-                await fetchLogs(currentSessionId);
-                const formData = new FormData();
-                formData.append('section_id', currentSectionId);
-                if (subjectRef.current) {
-                    formData.append('subject', subjectRef.current);
-                }
-                const response = await api.post(`/attendance/session/${currentSessionId}/complete`, formData);
-                const summaryPayload = {
-                    ...response.data,
-                    session_id: currentSessionId,
-                    section_id: Number(currentSectionId),
-                };
-                setSessionSummary(summaryPayload);
-                setSummaryFilter((summaryPayload.absent_students?.length || 0) > 0 ? 'absent' : 'present');
-                setSummaryOpen(true);
-            } catch (error) {
-                console.error('Failed to complete session', error);
-            } finally {
-                setIsCompletingSession(false);
+        try {
+            await fetchLogs(endedSessionId);
+            const formData = new FormData();
+            formData.append('section_id', endedSectionId);
+            if (endedSubject) {
+                formData.append('subject', endedSubject);
             }
+            const response = await api.post(`/attendance/session/${endedSessionId}/complete`, formData);
+            const summaryPayload = {
+                ...response.data,
+                session_id: endedSessionId,
+                section_id: Number(endedSectionId),
+                subject: endedSubject,
+            };
+            setSessionSummary(summaryPayload);
+            setSummaryFilter((summaryPayload.absent_students?.length || 0) > 0 ? 'absent' : 'present');
+            setSummaryOpen(true);
+        } catch (error) {
+            console.error('Failed to complete session', error);
+            alertError(
+                error,
+                'The session was stopped, but the absent students could not be marked. Open Past Sessions to check it.',
+            );
+        } finally {
+            setIsCompletingSession(false);
         }
     };
 
     const captureAndSend = async () => {
-        if (!isSessionActiveRef.current || recognitionInFlightRef.current) {
-            return;
-        }
-
         const currentSessionId = sessionIdRef.current;
-        const currentSectionId = sectionIdRef.current;
+        if (!isCurrent(currentSessionId) || recognitionsRef.current > 0) return;
+        const imageSrc = webcamRef.current?.getScreenshot(); // no camera while a photo is shown
+        if (!imageSrc) return;
 
-        if (webcamRef.current && !uploadedImageSrc) {
-            const imageSrc = webcamRef.current.getScreenshot();
-            if (imageSrc && currentSessionId && isSessionActiveRef.current) {
-                const blob = await fetch(imageSrc).then((res) => res.blob());
-                if (!isSessionActiveRef.current) return;
-                if (isDemo) {
-                    await runDemoPreview(blob, 'frame.jpg', false);
-                    return;
-                }
-                const formData = new FormData();
-                formData.append('file', blob, 'frame.jpg');
+        recognitionsRef.current += 1;
+        try {
+            const blob = await fetch(imageSrc).then((res) => res.blob());
+            if (!isCurrent(currentSessionId)) return;
+
+            const formData = new FormData();
+            formData.append('file', blob, 'frame.jpg');
+            if (!isDemo) {
                 formData.append('session_id', currentSessionId);
-                formData.append('section_id', currentSectionId);
+                formData.append('section_id', sectionIdRef.current);
                 if (subjectRef.current) {
                     formData.append('subject', subjectRef.current);
                 }
                 formData.append('require_liveness', String(requireLivenessRef.current));
+            }
+            const response = await api.post(isDemo ? '/attendance/demo-preview' : '/attendance/recognize', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            if (!isCurrent(currentSessionId)) return;
 
-                try {
-                    recognitionInFlightRef.current = true;
-                    setIsRecognizing(true);
-                    const response = await api.post('/attendance/recognize', formData, {
-                        headers: { 'Content-Type': 'multipart/form-data' },
-                    });
-                    if (!isSessionActiveRef.current) return;
-                    const faces = collectUnsureFaces(response.data.faces || [], currentSessionId);
-                    setDetectedFaces(faces);
-                    drawBoundingBoxes(faces);
-                    fetchLogs(currentSessionId);
-                } catch (error) {
-                    console.error('Recognition failed', error);
-                } finally {
-                    recognitionInFlightRef.current = false;
-                    setIsRecognizing(false);
-                }
+            let faces = response.data.faces || [];
+            if (isDemo) {
+                setDemoPreview((prev) => addToPreview(prev, faces, false));
+            } else {
+                faces = collectUnsureFaces(faces, currentSessionId);
+                fetchLogs(currentSessionId);
+            }
+            setDetectedFaces(faces);
+            drawBoundingBoxes(faces);
+        } catch (error) {
+            console.error('Recognition failed', error);
+        } finally {
+            recognitionsRef.current -= 1;
+        }
+    };
+
+    /**
+     * Show one photo and send it to be checked. One photo at a time. `getImage` gives the picture,
+     * `send` gets it and returns the found faces. A photo that was dropped meanwhile is ignored.
+     */
+    const checkPhoto = async (getImage, send) => {
+        if (photoBusyRef.current) return;
+        photoRunRef.current += 1;
+        const run = photoRunRef.current;
+        const isLatest = () => run === photoRunRef.current;
+        photoBusyRef.current = true;
+        setPhotoBusy(true);
+        recognitionsRef.current += 1;
+        try {
+            const image = await getImage();
+            if (!isLatest()) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                if (isLatest()) setUploadedImageSrc(e.target.result);
+            };
+            reader.readAsDataURL(image);
+
+            const faces = await send(image, isLatest);
+            if (!isLatest()) return;
+            setDetectedFaces(faces);
+            // Wait a moment, so the picture is on the screen before the boxes are drawn.
+            setTimeout(() => {
+                if (isLatest()) drawBoundingBoxes(faces, true);
+            }, 100);
+        } catch (error) {
+            console.error('The photo could not be checked', error);
+            if (isLatest()) alertError(error, 'The photo could not be checked. Please try again.');
+        } finally {
+            recognitionsRef.current -= 1;
+            if (isLatest()) {
+                photoBusyRef.current = false;
+                setPhotoBusy(false);
             }
         }
     };
 
-    const runDemoPreview = async (image, filename, isImagePreview = true) => {
-        const formData = new FormData();
-        formData.append('file', image, filename);
-        try {
-            recognitionInFlightRef.current = true;
-            setIsRecognizing(true);
+    const checkDemoPhoto = (getImage, filename) =>
+        checkPhoto(getImage, async (image, isLatest) => {
+            const formData = new FormData();
+            formData.append('file', image, filename);
             const response = await api.post('/attendance/demo-preview', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
             const faces = response.data.faces || [];
-            setDetectedFaces(faces);
-            setDemoPreviewFaces(faces);
-            if (isImagePreview) {
-                setTimeout(() => {
-                    if (uploadedImgRef.current && canvasRef.current) {
-                        drawBoundingBoxes(faces, true);
-                    }
-                }, 100);
-            } else {
-                drawBoundingBoxes(faces);
-            }
-        } catch (error) {
-            console.error('Demo recognition preview failed', error);
-        } finally {
-            recognitionInFlightRef.current = false;
-            setIsRecognizing(false);
-        }
-    };
+            if (isLatest()) setDemoPreview(addToPreview(null, faces, true));
+            return faces;
+        });
 
-    const showImagePreview = (image) => {
-        const reader = new FileReader();
-        reader.onload = (e) => setUploadedImageSrc(e.target.result);
-        reader.readAsDataURL(image);
-    };
-
-    const handleSamplePhoto = async () => {
-        try {
+    const handleSamplePhoto = () => {
+        if (isSessionActiveRef.current) return;
+        checkDemoPhoto(async () => {
             const res = await fetch('/demo/class-photo.jpg');
-            const blob = await res.blob();
-            showImagePreview(blob);
-            await runDemoPreview(blob, 'class-photo.jpg');
-        } catch (error) {
-            console.error('Could not load the sample class photo', error);
-        }
+            if (!res.ok) throw new Error(`Sample photo: ${res.status}`);
+            return res.blob();
+        }, 'class-photo.jpg');
     };
 
     const handleImageUpload = async (event) => {
         const file = event.target.files[0];
-        if (!file) return;
+        if (!file || photoBusyRef.current) return;
 
         if (isDemo) {
-            showImagePreview(file);
-            await runDemoPreview(file, file.name);
+            checkDemoPhoto(async () => file, file.name);
             return;
         }
 
-        // Preview the image visually
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            setUploadedImageSrc(e.target.result);
-        };
-        reader.readAsDataURL(file);
-
         // If session not started, start a dummy one for tracking
-        let currentSessionId = sessionId;
-        if (!isSessionActive) {
+        let currentSessionId = sessionIdRef.current;
+        if (!isSessionActiveRef.current) {
             currentSessionId = new Date().toISOString();
             setSessionId(currentSessionId);
             sessionIdRef.current = currentSessionId;
@@ -488,38 +544,23 @@ const FacultyDashboard = () => {
             }
         }
 
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('session_id', currentSessionId);
-        formData.append('section_id', selectedSection || '1'); // Update with selected section
-        if (subject) {
-            formData.append('subject', subject);
-        }
-
-        try {
-            recognitionInFlightRef.current = true;
-            setIsRecognizing(true);
-            const response = await api.post('/attendance/recognize', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            const faces = collectUnsureFaces(response.data.faces || [], currentSessionId);
-            setDetectedFaces(faces);
-
-            // Draw dummy bounding boxes based on the known image aspect.
-            // Using a slight delay to ensure img bounds have rendered
-            setTimeout(() => {
-                if (uploadedImgRef.current && canvasRef.current) {
-                    drawBoundingBoxes(faces, true);
+        checkPhoto(
+            async () => file,
+            async () => {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('session_id', currentSessionId);
+                formData.append('section_id', selectedSection);
+                if (subject) {
+                    formData.append('subject', subject);
                 }
-            }, 100);
-
-            fetchLogs(currentSessionId);
-        } catch (error) {
-            console.error('Recognition on upload failed', error);
-        } finally {
-            recognitionInFlightRef.current = false;
-            setIsRecognizing(false);
-        }
+                const response = await api.post('/attendance/recognize', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                });
+                fetchLogs(currentSessionId);
+                return collectUnsureFaces(response.data.faces || [], currentSessionId);
+            },
+        );
     };
 
     const drawBoundingBoxes = (faces, isImagePreview = false) => {
@@ -612,12 +653,14 @@ const FacultyDashboard = () => {
         });
     };
 
-    const fetchLogs = async (overrideSessionId = null) => {
-        const idToFetch = overrideSessionId || sessionId;
-        if (!idToFetch) return;
-
+    /** Load the log of the session on the screen. An older, slower answer never replaces a newer one. */
+    const fetchLogs = async (forSessionId) => {
+        logsAskedRef.current += 1;
+        const asked = logsAskedRef.current;
         try {
-            const response = await api.get(`/attendance/logs/${idToFetch}`);
+            const response = await api.get(`/attendance/logs/${forSessionId}`);
+            if (forSessionId !== sessionIdRef.current || asked < logsShownRef.current) return;
+            logsShownRef.current = asked;
             setLogs(response.data);
         } catch (error) {
             console.error('Failed to fetch logs', error);
@@ -641,45 +684,43 @@ const FacultyDashboard = () => {
             link.remove();
         } catch (error) {
             console.error('Download failed', error);
-            alert('Failed to download report');
+            alertError(error, 'Failed to download report');
         }
         handleCloseMenu();
     };
 
-    const fetchPastSessions = async (filters = historyFilters) => {
+    const fetchPastSessions = async (filters, isLatest) => {
         try {
             const params = {};
             if (filters.section_id) params.section_id = filters.section_id;
             if (filters.start_date) params.start_date = filters.start_date;
             if (filters.end_date) params.end_date = filters.end_date;
             const res = await api.get('/attendance/sessions', { params });
-            setPastSessions(res.data || []);
+            if (isLatest()) setPastSessions(res.data || []);
         } catch (error) {
             console.error('Failed to fetch past sessions', error);
         }
     };
+    useAutoLoad({ active: activeTab === 1, filters: historyFilters, load: fetchPastSessions });
 
     const openHistorySessionLogs = async (sessionItem) => {
+        historyAskedRef.current += 1;
+        const asked = historyAskedRef.current;
         try {
             const res = await api.get(`/attendance/logs/${sessionItem.session_id}`);
+            if (asked !== historyAskedRef.current) return; // another class was opened meanwhile
             setSelectedHistorySession(sessionItem);
             setHistorySessionLogs(res.data || []);
             setHistoryLogsOpen(true);
         } catch (error) {
             console.error('Failed to fetch session logs', error);
-            alert('Failed to load session logs');
+            alertError(error, 'Failed to load session logs');
         }
     };
 
     const handleTabChange = (event, newValue) => {
         setActiveTab(newValue);
-        if (newValue === 1) {
-            fetchPastSessions();
-        } else if (newValue === 2) {
-            fetchAnalytics();
-        } else if (newValue === 3) {
-            fetchRequests();
-        }
+        if (newValue === 3) fetchRequests();
     };
 
     const fetchRequests = async () => {
@@ -694,9 +735,9 @@ const FacultyDashboard = () => {
     const handleReviewRequest = async (requestId, status) => {
         try {
             await api.put(`/attendance/requests/${requestId}`, { status });
-            fetchRequests();
+            await fetchRequests();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to update request');
+            alertError(error, 'Failed to update request');
         }
     };
 
@@ -718,7 +759,7 @@ const FacultyDashboard = () => {
             link.click();
             link.remove();
         } catch (error) {
-            alert(error.response?.data?.detail || 'No sessions found to export');
+            alertError(error, 'No sessions found to export');
         }
     };
 
@@ -727,6 +768,7 @@ const FacultyDashboard = () => {
         overrideSectionId = null,
         studentId = null,
         status = null,
+        sessionSubject = subject,
     ) => {
         const targetSessionId = overrideSessionId || sessionId;
         const targetSectionId = overrideSectionId || selectedSection;
@@ -736,15 +778,18 @@ const FacultyDashboard = () => {
             alert('Select a student first');
             return false;
         }
+        const change = `${targetSessionId} ${targetStudentId}`;
+        if (markingRef.current.has(change)) return false; // a second click while it is being saved
+        markingRef.current.add(change);
         try {
             await api.post('/attendance/manual', {
                 session_id: targetSessionId,
                 section_id: Number(targetSectionId),
                 student_id: Number(targetStudentId),
                 status: targetStatus,
-                subject: subject || null,
+                subject: sessionSubject || null,
             });
-            await fetchLogs(targetSessionId);
+            if (targetSessionId === sessionIdRef.current) await fetchLogs(targetSessionId);
             if (selectedHistorySession && selectedHistorySession.session_id === targetSessionId) {
                 const res = await api.get(`/attendance/logs/${targetSessionId}`);
                 setHistorySessionLogs(res.data || []);
@@ -752,8 +797,10 @@ const FacultyDashboard = () => {
             if (!studentId) setManualStudentId('');
             return true;
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to update attendance');
+            alertError(error, 'Failed to update attendance');
             return false;
+        } finally {
+            markingRef.current.delete(change);
         }
     };
 
@@ -763,7 +810,13 @@ const FacultyDashboard = () => {
         const targetSectionId = sessionSummary.section_id || selectedSection;
         if (!targetSessionId || !targetSectionId) return false;
 
-        const ok = await handleManualMark(targetSessionId, targetSectionId, student.id, newStatus);
+        const ok = await handleManualMark(
+            targetSessionId,
+            targetSectionId,
+            student.id,
+            newStatus,
+            sessionSummary.subject,
+        );
         if (!ok) return false;
 
         const isAttended = newStatus === 'Present' || newStatus === 'Late' || newStatus === 'Excused';
@@ -781,16 +834,20 @@ const FacultyDashboard = () => {
         return true;
     };
 
-    const fetchAnalytics = async (secId = analyticsSectionId, thresh = analyticsThreshold) => {
+    const fetchAnalytics = async (params, isLatest) => {
         try {
-            const params = { threshold: thresh };
-            if (secId) params.section_id = secId;
             const res = await api.get('/attendance/analytics', { params });
-            setAnalyticsData(res.data);
+            if (isLatest()) setAnalyticsData(res.data);
         } catch (error) {
             console.error('Failed to fetch analytics', error);
         }
     };
+    useAutoLoad({
+        active: activeTab === 2 && isValidThreshold(analyticsThreshold),
+        filters: { threshold: Number(analyticsThreshold), section_id: analyticsSectionId || undefined },
+        typed: 'threshold',
+        load: fetchAnalytics,
+    });
 
     const handleSendLowAttendanceAlerts = async () => {
         if (!analyticsSectionId) {
@@ -805,7 +862,7 @@ const FacultyDashboard = () => {
             });
             alert(res.data?.message || 'Alerts queued');
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to send alerts');
+            alertError(error, 'Failed to send alerts');
         } finally {
             setIsSendingAlerts(false);
         }
@@ -825,13 +882,14 @@ const FacultyDashboard = () => {
         return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     };
 
-    const attendedLogs = logs.filter(
+    const shownLogs = demoPreview ? demoPreview.rows : logs;
+    const attendedLogs = shownLogs.filter(
         (log) => log.status === 'Present' || log.status === 'Late' || log.status === 'Excused',
     );
     const detectedStudentsList = Array.from(new Map(attendedLogs.map((log) => [log.student_id, log])).values());
     const uniqueStudents = detectedStudentsList.length;
-    const totalLogsCount = logs.length;
-    const sidePanelLogs = sidePanelView === 'detected' ? detectedStudentsList : logs;
+    const totalLogsCount = demoPreview ? `${shownLogs.length} (preview)` : shownLogs.length;
+    const sidePanelLogs = sidePanelView === 'detected' ? detectedStudentsList : shownLogs;
     const currentSectionStudents = sectionStudents.filter((s) => Number(s.section_id) === Number(selectedSection));
     const enrolledInSection = currentSectionStudents.filter((s) => (s.embeddings || []).length > 0).length;
     const employeeSectionSlots = getEmployeeSectionSlots(selectedSection, timetableSlots, user?.username);
@@ -843,6 +901,7 @@ const FacultyDashboard = () => {
     useEffect(() => {
         if (
             isSessionActive &&
+            !isDemo && // the demo marks nobody
             !uploadedImageSrc &&
             autoPauseComplete &&
             enrolledInSection > 0 &&
@@ -854,7 +913,7 @@ const FacultyDashboard = () => {
             }
             setAutoPausedNotice(true);
         }
-    }, [isSessionActive, uploadedImageSrc, autoPauseComplete, enrolledInSection, uniqueStudents]);
+    }, [isSessionActive, isDemo, uploadedImageSrc, autoPauseComplete, enrolledInSection, uniqueStudents]);
 
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'background.default' }}>
@@ -1117,6 +1176,7 @@ const FacultyDashboard = () => {
                                             label="Camera"
                                             onChange={(e) => {
                                                 setSelectedCameraId(e.target.value);
+                                                setPickedCameraId(e.target.value);
                                                 setCameraMountKey((prev) => prev + 1);
                                             }}
                                         >
@@ -1175,6 +1235,7 @@ const FacultyDashboard = () => {
                                                 key={slot.id}
                                                 size="small"
                                                 variant="outlined"
+                                                disabled={isCompletingSession}
                                                 onClick={() => startSession(slot.section_id, slot.subject)}
                                             >
                                                 {slot.section_name} · {slot.subject} ({slot.day_of_week.slice(0, 3)}{' '}
@@ -1235,8 +1296,8 @@ const FacultyDashboard = () => {
                                             forceScreenshotSourceSize
                                             onUserMedia={refreshCameras}
                                             videoConstraints={
-                                                selectedCameraId && !selectedCameraId.startsWith('default')
-                                                    ? { deviceId: { exact: selectedCameraId } }
+                                                pickedCameraId && !pickedCameraId.startsWith('default')
+                                                    ? { deviceId: { exact: pickedCameraId } }
                                                     : undefined
                                             }
                                             style={{
@@ -1289,7 +1350,7 @@ const FacultyDashboard = () => {
                                             color="secondary"
                                             startIcon={<CloudUpload />}
                                             onClick={handleSamplePhoto}
-                                            disabled={isRecognizing}
+                                            disabled={isSessionActive || photoBusy}
                                         >
                                             Try on sample class photo
                                         </Button>
@@ -1301,28 +1362,23 @@ const FacultyDashboard = () => {
                                                 size="large"
                                                 startIcon={<PlayArrow />}
                                                 onClick={() => startSession()}
-                                                disabled={!selectedSection}
+                                                disabled={!selectedSection || isCompletingSession}
                                                 sx={{
                                                     bgcolor: 'primary.main',
                                                     '&:hover': { bgcolor: 'primary.dark' },
                                                 }}
                                             >
-                                                Start Session
+                                                {isCompletingSession ? 'Completing Session...' : 'Start Session'}
                                             </Button>
                                             <Button
                                                 variant="outlined"
                                                 size="large"
                                                 component="label"
                                                 startIcon={<CloudUpload />}
-                                                disabled={!selectedSection}
+                                                disabled={!selectedSection || photoBusy || isCompletingSession}
                                             >
                                                 Test From Image
-                                                <input
-                                                    type="file"
-                                                    hidden
-                                                    accept="image/*"
-                                                    onChange={handleImageUpload}
-                                                />
+                                                <ImageInput onChange={handleImageUpload} />
                                             </Button>
                                         </>
                                     ) : (
@@ -1333,60 +1389,40 @@ const FacultyDashboard = () => {
                                                 startIcon={<Stop />}
                                                 onClick={stopSession}
                                                 color="error"
-                                                disabled={isCompletingSession}
                                             >
-                                                {isCompletingSession ? 'Completing Session...' : 'Stop Session'}
+                                                Stop Session
                                             </Button>
                                             <Button
                                                 variant="outlined"
                                                 size="large"
                                                 component="label"
                                                 startIcon={<CloudUpload />}
+                                                disabled={photoBusy}
                                             >
                                                 Upload Image Frame
-                                                <input
-                                                    type="file"
-                                                    hidden
-                                                    accept="image/*"
-                                                    onChange={handleImageUpload}
-                                                />
+                                                <ImageInput onChange={handleImageUpload} />
                                             </Button>
                                         </>
                                     )}
                                 </Box>
-                                {isDemo && demoPreviewFaces && (
-                                    <Box sx={{ mt: 2, textAlign: 'center' }}>
-                                        <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
-                                            Preview only — nothing was saved
-                                        </Typography>
-                                        <Box
-                                            sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}
-                                        >
-                                            {demoPreviewFaces.length === 0 && (
-                                                <Typography variant="body2" color="text.secondary">
-                                                    No faces found in this photo.
-                                                </Typography>
-                                            )}
-                                            {demoPreviewFaces.map((face, i) => (
-                                                <Chip
-                                                    key={i}
-                                                    color={face.status === 'Identified' ? 'success' : 'default'}
-                                                    label={
-                                                        face.status === 'Identified'
-                                                            ? `${face.name} (${face.roll_number}) · ${Math.round((face.confidence || 0) * 100)}%`
-                                                            : face.suggestion
-                                                              ? `Not sure: ${face.suggestion.student.name}?`
-                                                              : 'Unknown face'
-                                                    }
-                                                />
-                                            ))}
-                                        </Box>
-                                    </Box>
+                                {isDemo && isSessionActive && (
+                                    <Typography
+                                        variant="body2"
+                                        color="text.secondary"
+                                        sx={{ mt: 1.5, textAlign: 'center' }}
+                                    >
+                                        Stop the session to try the sample photo
+                                    </Typography>
                                 )}
                             </Paper>
 
                             {/* Attendance Log Section */}
-                            <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
+                            <Paper
+                                component="section"
+                                aria-label="Attendance log"
+                                elevation={1}
+                                sx={{ p: 3, borderRadius: '12px' }}
+                            >
                                 <Box
                                     sx={{
                                         display: 'flex',
@@ -1414,7 +1450,12 @@ const FacultyDashboard = () => {
                                                 Attendance Log
                                             </Button>
                                         )}
-                                        {logs.length > 0 && (
+                                        {demoPreview && !isSessionActive && (
+                                            <Button size="small" variant="outlined" onClick={clearPreview}>
+                                                Clear preview
+                                            </Button>
+                                        )}
+                                        {!demoPreview && logs.length > 0 && (
                                             <IconButton
                                                 size="small"
                                                 onClick={handleOpenMenu}
@@ -1436,6 +1477,20 @@ const FacultyDashboard = () => {
                                         Download Excel
                                     </MenuItem>
                                 </Menu>
+
+                                {demoPreview?.rows.length > 0 && (
+                                    <Alert severity="info" sx={{ mb: 2 }}>
+                                        Preview: in a real session, these students would be marked Present. Nothing was
+                                        saved.
+                                    </Alert>
+                                )}
+                                {demoPreview?.others.length > 0 && (
+                                    <Box sx={{ mb: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                        {demoPreview.others.map((label, i) => (
+                                            <Chip key={i} label={label} />
+                                        ))}
+                                    </Box>
+                                )}
 
                                 <UnsureFaces
                                     suggestions={unsureFaces.filter(
@@ -1496,7 +1551,11 @@ const FacultyDashboard = () => {
                                                   ? 'No logs recorded'
                                                   : 'No attendance records'
                                         }
-                                        description="Start a session to begin tracking attendance"
+                                        description={
+                                            demoPreview
+                                                ? 'No known students were found. Nothing was saved.'
+                                                : 'Start a session to begin tracking attendance'
+                                        }
                                     />
                                 ) : (
                                     <Box sx={{ maxHeight: 500, overflow: 'auto' }}>
@@ -1593,7 +1652,6 @@ const FacultyDashboard = () => {
                         pastSessions={pastSessions}
                         historyFilters={historyFilters}
                         setHistoryFilters={setHistoryFilters}
-                        fetchPastSessions={fetchPastSessions}
                         openHistorySessionLogs={openHistorySessionLogs}
                         downloadReport={downloadReport}
                     />
@@ -1607,7 +1665,6 @@ const FacultyDashboard = () => {
                         setAnalyticsSectionId={setAnalyticsSectionId}
                         analyticsThreshold={analyticsThreshold}
                         setAnalyticsThreshold={setAnalyticsThreshold}
-                        fetchAnalytics={fetchAnalytics}
                         downloadRegisterExcel={downloadRegisterExcel}
                         handleSendLowAttendanceAlerts={handleSendLowAttendanceAlerts}
                         isSendingAlerts={isSendingAlerts}
@@ -1681,6 +1738,7 @@ const FacultyDashboard = () => {
                                                             selectedHistorySession.section_id,
                                                             log.student_id,
                                                             e.target.value,
+                                                            selectedHistorySession.subject || '',
                                                         )
                                                     }
                                                 >

@@ -31,6 +31,7 @@ from ..services.embeddings import (
     threshold_for_face,
 )
 from ..services.face_recognition import face_service
+from ..services.form_checks import date_range, required
 from ..services.liveness import liveness_verifier
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -40,25 +41,38 @@ ATTENDED_STATUSES = {"Present", "Late", "Excused"}
 router = APIRouter()
 
 
-def _parse_date(date_str: Optional[str], end_of_day: bool = False) -> Optional[datetime]:
-    if not date_str:
-        return None
+def _is_leave_day(session_id: str) -> bool:
+    """A leave can be for a day without a class; its session_id is then the date alone, like 2026-12-24."""
     try:
-        parsed = datetime.strptime(date_str, "%Y-%m-%d")
+        return datetime.strptime(session_id, "%Y-%m-%d").strftime("%Y-%m-%d") == session_id
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.") from None
-    if end_of_day:
-        return parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
-    return parsed
+        return False
 
 
-def _ensure_session_logs_access(db: Session, current_user: User, logs: list[AttendanceLog]) -> None:
+def _is_class(session_id_column):
+    """SQL for the opposite of _is_leave_day. Older versions saved approved leaves as classes; they are never counted."""
+    return session_id_column.not_like("____-__-__")
+
+
+def _visible_logs(db: Session, current_user: User, logs: list[AttendanceLog]) -> list[AttendanceLog]:
+    """The logs of students this user may see. Refused when the class has logs but none of them are."""
     assigned = deps.get_faculty_assigned_section_ids(db, current_user)
     if assigned is None or not logs:
-        return
-    log_section_ids = {log.student.section_id for log in logs if log.student and log.student.section_id is not None}
-    if log_section_ids and not log_section_ids.issubset(assigned):
+        return logs
+    visible = [log for log in logs if log.student and log.student.section_id in assigned]
+    if not visible:
         raise HTTPException(status_code=403, detail="Not authorized for this section")
+    return visible
+
+
+def _ensure_class_access(db: Session, current_user: User, section_id: int, session_id: str) -> None:
+    """Writing needs access to the section and to the class: one teacher must not write into another's class."""
+    deps.ensure_section_access(db, current_user, section_id)
+    if _is_leave_day(session_id):
+        raise HTTPException(status_code=400, detail="This is a leave day, not a class. Start a session first.")
+    owner = db.query(AttendanceSession.section_id).filter(AttendanceSession.session_id == session_id).scalar()
+    if owner is not None:
+        deps.ensure_section_access(db, current_user, owner)
 
 
 def _upsert_session_metadata(
@@ -82,20 +96,77 @@ def _upsert_session_metadata(
         .values(session_id=session_id, section_id=section_id, subject=cleaned_subject, faculty_id=faculty_id)
         .on_conflict_do_nothing(index_elements=[AttendanceSession.session_id])
     )
+    _excuse_students_on_leave(db, session_id)
     db.commit()
 
 
+def _excuse_students_on_leave(db: Session, session_id: str) -> None:
+    """Mark students as excused when their leave for the day of this class is already approved.
+
+    A status they already have in this class stays. The caller commits.
+    """
+    held = db.query(AttendanceSession).filter(AttendanceSession.session_id == session_id).one()
+    on_leave = (
+        db.query(AttendanceRequest.student_id)
+        .join(Student, AttendanceRequest.student_id == Student.id)
+        .filter(
+            Student.section_id == held.section_id,
+            AttendanceRequest.request_type == "leave",
+            AttendanceRequest.status == "Approved",
+            AttendanceRequest.session_id == held.created_at.strftime("%Y-%m-%d"),
+        )
+        .distinct()
+    )
+    for (student_id,) in on_leave.all():
+        save_attendance(db, student_id, session_id, "Excused", 1.0, overwrite=False, at=held.created_at)
+
+
+def _excuse_leave_day(db: Session, student: Student, day: str) -> None:
+    """Mark the student as excused from the classes already held on an approved leave day.
+
+    A class the student came to stays as it is. The caller commits.
+    """
+    start, end = date_range(day, day)
+    held = db.query(AttendanceSession).filter(
+        AttendanceSession.section_id == student.section_id,
+        AttendanceSession.created_at.between(start, end),
+        _is_class(AttendanceSession.session_id),
+    )
+    came_to = {
+        session_id
+        for (session_id,) in db.query(AttendanceLog.session_id).filter(
+            AttendanceLog.student_id == student.id, AttendanceLog.status.in_(ATTENDED_STATUSES)
+        )
+    }
+    for session in held.all():
+        if session.session_id not in came_to:
+            save_attendance(db, student.id, session.session_id, "Excused", 1.0, overwrite=True, at=session.created_at)
+
+
 def save_attendance(
-    db: Session, student_id: int, session_id: str, status: str, confidence: float, *, overwrite: bool
+    db: Session,
+    student_id: int,
+    session_id: str,
+    status: str,
+    confidence: float,
+    *,
+    overwrite: bool,
+    at: Optional[datetime] = None,
 ) -> bool:
     """Save a student's status for a session, keeping one row per student and session.
 
     If the row exists, its status is replaced when `overwrite` is true and left alone otherwise.
+    A new row gets the time `at`, or now. Pass the time of the class when it was held earlier, so that
+    date filters find the row on the right day.
     One database step decides this, so requests arriving together cannot create two rows.
     Returns True if a row was added or changed. The caller commits.
     """
     statement = dialect_insert(db, AttendanceLog).values(
-        student_id=student_id, session_id=session_id, status=status, confidence_score=confidence
+        student_id=student_id,
+        session_id=session_id,
+        status=status,
+        confidence_score=confidence,
+        timestamp=at or now_ist(),
     )
     one_row = [AttendanceLog.student_id, AttendanceLog.session_id]
     if overwrite:
@@ -126,7 +197,7 @@ def _compute_analytics_rows(
 
     sessions_by_section: dict[int, set[str]] = {}
     for sec_id, sid in db.query(AttendanceSession.section_id, AttendanceSession.session_id).filter(
-        AttendanceSession.section_id.in_(section_ids)
+        AttendanceSession.section_id.in_(section_ids), _is_class(AttendanceSession.session_id)
     ):
         sessions_by_section.setdefault(sec_id, set()).add(sid)
 
@@ -134,7 +205,7 @@ def _compute_analytics_rows(
     for sec_id, student_id, sid, status in (
         db.query(Student.section_id, AttendanceLog.student_id, AttendanceLog.session_id, AttendanceLog.status)
         .join(Student, AttendanceLog.student_id == Student.id)
-        .filter(Student.section_id.in_(section_ids))
+        .filter(Student.section_id.in_(section_ids), _is_class(AttendanceLog.session_id))
     ):
         sessions_by_section.setdefault(sec_id, set()).add(sid)
         logs_by_student.setdefault(student_id, {})[sid] = status
@@ -307,7 +378,7 @@ async def recognize_faces(
     db: Session = Depends(get_db),
     current_faculty: User = Depends(deps.get_current_staff),
 ):
-    deps.ensure_section_access(db, current_faculty, section_id)
+    _ensure_class_access(db, current_faculty, section_id, session_id)
     img = _decode_upload(await file.read())
 
     _upsert_session_metadata(db, session_id, section_id, subject, current_faculty.id)
@@ -396,7 +467,8 @@ def manual_attendance_override(
     current_staff: User = Depends(deps.get_current_staff),
 ):
     """Manually mark or update a student's status (Present, Late, Absent) in a session."""
-    deps.ensure_section_access(db, current_staff, payload.section_id)
+    required(payload.session_id, "Start a session first")
+    _ensure_class_access(db, current_staff, payload.section_id, payload.session_id)
     if payload.status not in ALLOWED_MANUAL_STATUSES:
         raise HTTPException(status_code=400, detail=f"Status must be one of {sorted(ALLOWED_MANUAL_STATUSES)}")
 
@@ -449,13 +521,13 @@ def list_sessions(
     if section_id is not None:
         deps.ensure_section_access(db, current_user, section_id)
 
-    start_dt = _parse_date(start_date, end_of_day=False)
-    end_dt = _parse_date(end_date, end_of_day=True)
+    start_dt, end_dt = date_range(start_date, end_date)
 
     query = (
         db.query(AttendanceLog, Student, Section)
         .join(Student, AttendanceLog.student_id == Student.id)
         .outerjoin(Section, Student.section_id == Section.id)
+        .filter(_is_class(AttendanceLog.session_id))
     )
 
     assigned = deps.get_faculty_assigned_section_ids(db, current_user)
@@ -599,15 +671,16 @@ def export_attendance_register(
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
 
-    start_dt = _parse_date(start_date, end_of_day=False)
-    end_dt = _parse_date(end_date, end_of_day=True)
+    start_dt, end_dt = date_range(start_date, end_date)
 
-    students = db.query(Student).filter(Student.section_id == section_id).order_by(Student.roll_number).all()
+    students =db.query(Student).filter(Student.section_id == section_id).order_by(Student.roll_number).all()
     if not students:
         raise HTTPException(status_code=404, detail="No students found in this section")
 
     student_ids = [s.id for s in students]
-    query = db.query(AttendanceLog).filter(AttendanceLog.student_id.in_(student_ids))
+    query = db.query(AttendanceLog).filter(
+        AttendanceLog.student_id.in_(student_ids), _is_class(AttendanceLog.session_id)
+    )
     if start_dt is not None:
         query = query.filter(AttendanceLog.timestamp >= start_dt)
     if end_dt is not None:
@@ -623,7 +696,8 @@ def export_attendance_register(
     seen_sessions = set()
     log_lookup: dict[tuple[int, str], str] = {}
     for log in logs:
-        if log.session_id not in seen_sessions:
+        # A class where nobody was marked is not listed, and one student's leave must not change that.
+        if log.status != "Excused" and log.session_id not in seen_sessions:
             seen_sessions.add(log.session_id)
             session_order.append(log.session_id)
         log_lookup[(log.student_id, log.session_id)] = log.status
@@ -673,8 +747,12 @@ def get_session_logs(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_staff),
 ):
-    logs = db.query(AttendanceLog).filter(AttendanceLog.session_id == session_id).all()
-    _ensure_session_logs_access(db, current_user, logs)
+    logs = (
+        db.query(AttendanceLog)
+        .filter(AttendanceLog.session_id == session_id, _is_class(AttendanceLog.session_id))
+        .all()
+    )
+    logs = _visible_logs(db, current_user, logs)
     meta = db.query(AttendanceSession).filter(AttendanceSession.session_id == session_id).first()
     subject = meta.subject if meta else None
 
@@ -707,11 +785,15 @@ async def export_attendance(
     import pandas as pd
     from fastapi.responses import StreamingResponse
 
-    logs = db.query(AttendanceLog).filter(AttendanceLog.session_id == session_id).all()
+    logs = (
+        db.query(AttendanceLog)
+        .filter(AttendanceLog.session_id == session_id, _is_class(AttendanceLog.session_id))
+        .all()
+    )
 
     if not logs:
         raise HTTPException(status_code=404, detail="No attendance records found for this session")
-    _ensure_session_logs_access(db, current_user, logs)
+    logs = _visible_logs(db, current_user, logs)
 
     meta = db.query(AttendanceSession).filter(AttendanceSession.session_id == session_id).first()
     subject = meta.subject if meta and meta.subject else "N/A"
@@ -727,7 +809,7 @@ async def export_attendance(
                 "Subject": subject,
                 "Timestamp": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
                 "Status": log.status,
-                "Confidence Score": round(log.confidence_score, 4),
+                "Confidence Score": None if log.confidence_score is None else round(log.confidence_score, 4),
             }
         )
 
@@ -764,10 +846,11 @@ def get_my_logs(
     if not student:
         raise HTTPException(status_code=404, detail="Student profile not found for this user")
 
-    start_dt = _parse_date(start_date, end_of_day=False)
-    end_dt = _parse_date(end_date, end_of_day=True)
+    start_dt, end_dt = date_range(start_date, end_date)
 
-    query = db.query(AttendanceLog).filter(AttendanceLog.student_id == student.id)
+    query = db.query(AttendanceLog).filter(
+        AttendanceLog.student_id == student.id, _is_class(AttendanceLog.session_id)
+    )
     if status:
         query = query.filter(AttendanceLog.status == status)
     if start_dt is not None:
@@ -800,19 +883,28 @@ def get_my_logs(
 
 def _collect_student_section_sessions(db: Session, student: Student) -> tuple[dict[str, str], dict[str, datetime | None], dict[str, str]]:
     """Collect subject, start timestamp, and student status maps for every session in student's section."""
-    logs = db.query(AttendanceLog).filter(AttendanceLog.student_id == student.id).all()
+    logs = (
+        db.query(AttendanceLog)
+        .filter(AttendanceLog.student_id == student.id, _is_class(AttendanceLog.session_id))
+        .all()
+    )
+    in_section = student.section_id is not None
     section_sessions = (
-        db.query(AttendanceSession).filter(AttendanceSession.section_id == student.section_id).all()
+        db.query(AttendanceSession)
+        .filter(AttendanceSession.section_id == student.section_id, _is_class(AttendanceSession.session_id))
+        .all()
+        if in_section
+        else []
     )
     meta_by_session = {m.session_id: (m.subject or "General") for m in section_sessions}
     started_by_session: dict[str, datetime | None] = {m.session_id: m.created_at for m in section_sessions}
 
     section_student_ids = [
         r[0] for r in db.query(Student.id).filter(Student.section_id == student.section_id).all()
-    ]
+    ] if in_section else []
     section_logs = (
         db.query(AttendanceLog)
-        .filter(AttendanceLog.student_id.in_(section_student_ids))
+        .filter(AttendanceLog.student_id.in_(section_student_ids), _is_class(AttendanceLog.session_id))
         .all()
         if section_student_ids
         else []
@@ -854,8 +946,7 @@ def get_my_sessions(
     current_user: User = Depends(deps.get_current_active_student),
 ):
     """List class sessions that occurred in the student's section, optionally filtered by YYYY-MM-DD."""
-    if date:
-        _parse_date(date, end_of_day=False)
+    date_range(date, None)  # refuses anything that is not a date
 
     student = db.query(Student).filter(Student.roll_number == current_user.username).first()
     if not student:
@@ -946,10 +1037,28 @@ def create_attendance_request(
     req_type = (payload.request_type or "").strip().lower()
     if req_type not in {"correction", "leave"}:
         raise HTTPException(status_code=400, detail="request_type must be 'correction' or 'leave'")
-    reason = (payload.reason or "").strip()
     session_id = (payload.session_id or "").strip()
-    if not session_id or not reason:
-        raise HTTPException(status_code=400, detail="session_id and reason are required")
+    leave_day = req_type == "leave" and _is_leave_day(session_id)
+    if not leave_day:
+        if session_id not in _collect_student_section_sessions(db, student)[0]:
+            message = (
+                "Choose the date of your leave"
+                if req_type == "leave"
+                else "Choose one of your past classes for a correction"
+            )
+            raise HTTPException(status_code=400, detail=message)
+    reason = required(payload.reason, "Write a reason for your request")
+
+    already_sent = db.query(AttendanceRequest.id).filter(
+        AttendanceRequest.student_id == student.id,
+        AttendanceRequest.session_id == session_id,
+        AttendanceRequest.request_type == req_type,
+        AttendanceRequest.status == "Pending",
+    )
+    if already_sent.first():
+        raise HTTPException(
+            status_code=400, detail="You already sent this request. Please wait for your teacher's answer."
+        )
 
     req = AttendanceRequest(
         student_id=student.id,
@@ -1058,17 +1167,28 @@ def review_attendance_request(
         raise HTTPException(status_code=404, detail="Request not found")
 
     student = db.query(Student).filter(Student.id == req.student_id).first()
-    if student and student.section_id is not None:
-        deps.ensure_section_access(db, current_staff, student.section_id)
+    # A student without a section is for the admin only.
+    deps.ensure_section_access(db, current_staff, student.section_id if student else None)
+    if req.status in {"Approved", "Rejected"}:
+        raise HTTPException(status_code=400, detail=f"This request was already {req.status.lower()}. Refresh the page.")
+
+    leave_day = _is_leave_day(req.session_id)
+    if payload.status == "Approved" and leave_day and req.request_type != "leave":
+        raise HTTPException(
+            status_code=400, detail="There was no class on that day to correct. Reject this request."
+        )
 
     req.status = payload.status
     req.reviewed_by = current_staff.username
     req.reviewed_at = now_ist()
 
-    if payload.status == "Approved" and student:
+    if payload.status == "Approved" and student and leave_day:
+        _excuse_leave_day(db, student, req.session_id)
+    elif payload.status == "Approved" and student:
         new_log_status = "Excused" if req.request_type == "leave" else "Present"
+        held_at = _collect_student_section_sessions(db, student)[1].get(req.session_id)
         _upsert_session_metadata(db, req.session_id, student.section_id, req.subject, current_staff.id)
-        save_attendance(db, student.id, req.session_id, new_log_status, 1.0, overwrite=True)
+        save_attendance(db, student.id, req.session_id, new_log_status, 1.0, overwrite=True, at=held_at)
 
     db.commit()
     record_audit(
@@ -1089,9 +1209,10 @@ def complete_attendance_session(
     db: Session = Depends(get_db),
     current_faculty: User = Depends(deps.get_current_staff),
 ):
-    deps.ensure_section_access(db, current_faculty, section_id)
+    _ensure_class_access(db, current_faculty, section_id, session_id)
     liveness_verifier.reset_session(session_id)
     _upsert_session_metadata(db, session_id, section_id, subject, current_faculty.id)
+    _excuse_students_on_leave(db, session_id)
     db.commit()
 
     students = db.query(Student).filter(Student.section_id == section_id).all()

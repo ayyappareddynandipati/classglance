@@ -12,16 +12,16 @@ services:
     healthCheckPath: /health # liveness only, no DB query, so Neon can still sleep when idle
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9 # same as backend/.python-version
+        value: 3.12.16 # same version line as backend/.python-version (Render needs the full number)
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL # Neon connection string, e.g. postgresql://...neon.tech/neondb?sslmode=require
         sync: false
       - key: ADMIN_PASSWORD # password for the first "admin" login
         sync: false
-      - key: CORS_ORIGINS # your Vercel URL, e.g. https://smartattend.vercel.app
+      - key: CORS_ORIGINS # your Vercel URL, e.g. https://classglance.vercel.app
         sync: false
-      # Live demo. Only on a deployment used just for the demo: the demo admin can read everything.
+      # Live demo. Its accounts see only the demo class, but a separate database for it is still safest.
       - key: DEMO_MODE # "true" to turn on the one-click read-only demo; leave empty otherwise
         sync: false
       - key: CRON_SECRET # secret for the daily POST /demo/refresh call ("Authorization: Bearer <value>"); copy it into cron-job.org

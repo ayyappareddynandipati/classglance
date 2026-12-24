@@ -15,13 +15,27 @@ import {
 } from '@mui/material';
 import { Visibility, VisibilityOff, Lock } from '@mui/icons-material';
 import api from '../api/axios';
+import useFormSave from '../hooks/useFormSave';
+import { newPasswordRule, required } from '../utils/formRules';
+
+const RULES = {
+    oldPassword: required('Enter your current password'),
+    newPassword: newPasswordRule,
+    confirmPassword: (value, form) => {
+        if (!value) return 'Enter the new password again';
+        return value === form.newPassword ? '' : 'Passwords do not match';
+    },
+};
+const SERVER_FIELDS = [
+    [/old password/i, 'oldPassword'],
+    [/password/i, 'newPassword'],
+];
 
 const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) => {
     const [oldPassword, setOldPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
+    const { errors, saving: loading, save, fieldProps, clearError } = useFormSave(RULES, SERVER_FIELDS);
     const [showOldPassword, setShowOldPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -51,35 +65,21 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
         return 'Strong';
     };
 
-    const handleSubmit = async () => {
-        setError('');
-
-        if (newPassword.length < 6) {
-            setError('Password must be at least 6 characters long');
-            return;
-        }
-
-        if (newPassword !== confirmPassword) {
-            setError('Passwords do not match');
-            return;
-        }
-
-        setLoading(true);
-        try {
-            await api.post('/users/change-password', {
-                old_password: oldPassword,
-                new_password: newPassword,
-            });
-            onSuccess();
-            setOldPassword('');
-            setNewPassword('');
-            setConfirmPassword('');
-        } catch (err) {
-            setError(err.response?.data?.detail || 'Failed to change password');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const handleSubmit = () =>
+        save(
+            { oldPassword, newPassword, confirmPassword },
+            async () => {
+                await api.post('/users/change-password', {
+                    old_password: oldPassword,
+                    new_password: newPassword,
+                });
+                onSuccess();
+                setOldPassword('');
+                setNewPassword('');
+                setConfirmPassword('');
+            },
+            'Failed to change password',
+        );
 
     return (
         <Dialog
@@ -104,9 +104,9 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
 
             <DialogContent>
                 <Box sx={{ pt: 2 }}>
-                    {error && (
+                    {errors.form && (
                         <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
-                            {error}
+                            {errors.form}
                         </Alert>
                     )}
 
@@ -117,7 +117,11 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
                             fullWidth
                             required
                             value={oldPassword}
-                            onChange={(e) => setOldPassword(e.target.value)}
+                            onChange={(e) => {
+                                setOldPassword(e.target.value);
+                                clearError('oldPassword');
+                            }}
+                            {...fieldProps('oldPassword')}
                             disabled={loading}
                             InputProps={{
                                 endAdornment: (
@@ -141,7 +145,11 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
                                 fullWidth
                                 required
                                 value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
+                                onChange={(e) => {
+                                    setNewPassword(e.target.value);
+                                    clearError('newPassword', 'confirmPassword');
+                                }}
+                                {...fieldProps('newPassword')}
                                 disabled={loading}
                                 InputProps={{
                                     endAdornment: (
@@ -187,12 +195,14 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
                             fullWidth
                             required
                             value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            onChange={(e) => {
+                                setConfirmPassword(e.target.value);
+                                clearError('confirmPassword');
+                            }}
                             disabled={loading}
-                            error={confirmPassword && newPassword !== confirmPassword}
-                            helperText={
-                                confirmPassword && newPassword !== confirmPassword ? 'Passwords do not match' : ''
-                            }
+                            {...(confirmPassword && newPassword !== confirmPassword
+                                ? { error: true, helperText: 'Passwords do not match' }
+                                : fieldProps('confirmPassword'))}
                             InputProps={{
                                 endAdornment: (
                                     <InputAdornment position="end">
@@ -215,13 +225,7 @@ const ChangePassword = ({ open, onClose, onSuccess, cancelLabel = 'Cancel' }) =>
                 <Button onClick={onClose} disabled={loading} size="large">
                     {cancelLabel}
                 </Button>
-                <Button
-                    variant="contained"
-                    onClick={handleSubmit}
-                    disabled={loading || !oldPassword || !newPassword || !confirmPassword}
-                    size="large"
-                    sx={{ px: 3 }}
-                >
+                <Button variant="contained" onClick={handleSubmit} disabled={loading} size="large" sx={{ px: 3 }}>
                     {loading ? 'Changing...' : 'Change Password'}
                 </Button>
             </DialogActions>

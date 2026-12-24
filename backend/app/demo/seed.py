@@ -3,7 +3,8 @@ and about four weeks of attendance, all dated around "today".
 
 Safe to run again and again: it deletes only demo-owned rows and rebuilds them.
 Run: python -m app.demo.seed   (uses today's date in Asia/Kolkata)
-Never run it on a database that holds real data you want hidden: the demo admin can read everything.
+The demo accounts can read only this demo data (see get_faculty_assigned_section_ids in app/api/deps.py),
+but a separate database for the demo is still the safest choice.
 """
 
 import secrets

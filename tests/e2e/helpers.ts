@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 export const API = 'http://127.0.0.1:8010';
 export const ADMIN = { username: 'admin', password: 'qa-admin-pass' };
@@ -9,6 +9,7 @@ export type Role = 'admin' | 'faculty' | 'student';
 export const PAGES: { name: string; path: string; role?: Role }[] = [
     { name: 'Landing', path: '/' },
     { name: 'Login', path: '/login' },
+    { name: 'Privacy', path: '/privacy' },
     { name: 'Admin dashboard (demo)', path: '/admin', role: 'admin' },
     { name: 'Faculty dashboard (demo)', path: '/faculty', role: 'faculty' },
     { name: 'Student dashboard (demo)', path: '/student', role: 'student' },
@@ -82,8 +83,8 @@ export async function useDemo(page: Page, role: Role) {
     await page.addInitScript(
         ([data, active]) => {
             if (!sessionStorage.getItem('qa-seeded')) {
-                localStorage.setItem('auth_sessions_v1', data as string);
-                localStorage.setItem('active_role_v1', active as string);
+                sessionStorage.setItem('auth_sessions_v1', data as string);
+                sessionStorage.setItem('active_role_v1', active as string);
                 sessionStorage.setItem('qa-seeded', '1');
             }
         },
@@ -98,6 +99,40 @@ export async function loginAsAdmin(page: Page) {
     await page.getByRole('button', { name: /^sign in$/i }).click();
     await page.waitForURL('**/admin');
 }
+
+/** Sign in with a real login; with `newPassword`, also make the first-login password change. */
+export async function signIn(page: Page, username: string, password: string, newPassword?: string): Promise<void> {
+    await page.goto('/login');
+    await page.getByLabel('Username').fill(username);
+    await page.getByLabel(/^Password/).fill(password);
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+    if (newPassword) {
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel(/^Current Password/).fill(password);
+        await dialog.getByLabel(/^New Password/).fill(newPassword);
+        await dialog.getByLabel(/^Confirm/).fill(newPassword);
+        await dialog.getByRole('button', { name: 'Change Password' }).click();
+        await expect(dialog).toBeHidden();
+        return signIn(page, username, newPassword); // the app asks for a new login
+    }
+    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
+}
+
+export const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+export const row = (page: Page | Locator, text: string) => page.getByRole('row').filter({ hasText: text });
+export const pick = async (page: Page, box: Locator, option: string | RegExp) => {
+    await box.click();
+    await page.getByRole('option', { name: option }).first().click();
+};
+/** Accept every question and message, and remember the texts. */
+export const acceptDialogs = (page: Page) => {
+    const seen: string[] = [];
+    page.on('dialog', (d) => {
+        seen.push(d.message());
+        d.accept();
+    });
+    return seen;
+};
 
 /** A page that rendered something: visible text and at least one element in the root. */
 export async function expectNotBlank(page: Page) {

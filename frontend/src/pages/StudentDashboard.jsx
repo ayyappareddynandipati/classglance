@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import api from '../api/axios';
 import {
     Alert,
@@ -29,9 +29,11 @@ import EmptyState from '../components/common/EmptyState';
 import Loader from '../components/common/Loader';
 import SubjectSummaryCard from '../features/student/SubjectSummaryCard';
 import LeaveRequestDialog from '../features/student/LeaveRequestDialog';
-import { formatLocalDate, getLast30DaysRange } from '../utils/dateRange';
+import DateRangeFields from '../components/common/DateRangeFields';
+import useAutoLoad from '../hooks/useAutoLoad';
+import { getLast30DaysRange } from '../utils/dateRange';
 import usePageTitle from '../hooks/usePageTitle';
-import { formatDateTime } from '../utils/formatDateTime';
+import { formatDateTime, formatSession } from '../utils/formatDateTime';
 
 const getDefaultFilters = () => ({
     status: '',
@@ -59,17 +61,8 @@ const StudentDashboard = () => {
         attendancePercentage: 0,
     });
     const [requestOpen, setRequestOpen] = useState(false);
-    const [dateSessions, setDateSessions] = useState([]);
-    const [loadingSessions, setLoadingSessions] = useState(false);
-    const [requestForm, setRequestForm] = useState(() => ({
-        date: formatLocalDate(new Date()),
-        session_id: '',
-        subject: '',
-        request_type: 'leave',
-        reason: '',
-    }));
 
-    const fetchLogs = useCallback(async (activeFilters = getDefaultFilters()) => {
+    const fetchLogs = async (activeFilters, isLatest) => {
         try {
             const params = {};
             if (activeFilters.status) params.status = activeFilters.status;
@@ -81,6 +74,7 @@ const StudentDashboard = () => {
                 api.get('/attendance/my-summary').catch(() => ({ data: [] })),
                 api.get('/attendance/requests').catch(() => ({ data: [] })),
             ]);
+            if (!isLatest()) return;
 
             const data = Array.isArray(logsRes.data) ? logsRes.data : [];
             const summaryData = Array.isArray(summaryRes?.data) ? summaryRes.data : [];
@@ -106,92 +100,11 @@ const StudentDashboard = () => {
         } catch (error) {
             console.error('Failed to fetch attendance logs', error);
         } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        fetchLogs(getDefaultFilters());
-    }, [fetchLogs]);
-
-    const fetchSessionsForDate = async (dateStr) => {
-        if (!dateStr) {
-            setDateSessions([]);
-            return;
-        }
-        setLoadingSessions(true);
-        try {
-            const res = await api.get('/attendance/my-sessions', { params: { date: dateStr } });
-            const list = Array.isArray(res.data) ? res.data : [];
-            setDateSessions(list);
-            setRequestForm((prev) => {
-                if (list.length === 1) {
-                    return {
-                        ...prev,
-                        date: dateStr,
-                        session_id: list[0].session_id,
-                        subject: list[0].subject || '',
-                    };
-                }
-                return {
-                    ...prev,
-                    date: dateStr,
-                    session_id: '',
-                    subject: '',
-                };
-            });
-        } catch (error) {
-            console.error('Failed to fetch classes for date', error);
-            setDateSessions([]);
-        } finally {
-            setLoadingSessions(false);
+            if (isLatest()) setLoading(false);
         }
     };
 
-    const handleOpenRequestDialog = () => {
-        const initialDate = formatLocalDate(new Date());
-        setRequestForm({
-            date: initialDate,
-            session_id: '',
-            subject: '',
-            request_type: 'leave',
-            reason: '',
-        });
-        setRequestOpen(true);
-        fetchSessionsForDate(initialDate);
-    };
-
-    const handleRequestDateChange = (nextDate) => {
-        setRequestForm((prev) => ({ ...prev, date: nextDate, session_id: '', subject: '' }));
-        fetchSessionsForDate(nextDate);
-    };
-
-    const handleSubmitRequest = async () => {
-        const targetSessionId = (requestForm.session_id || requestForm.date || '').trim();
-        if (!targetSessionId || !requestForm.reason.trim()) {
-            alert('Select a date/class and enter a reason');
-            return;
-        }
-        try {
-            await api.post('/attendance/requests', {
-                session_id: targetSessionId,
-                subject: requestForm.subject.trim() || null,
-                request_type: requestForm.request_type,
-                reason: requestForm.reason.trim(),
-            });
-            setRequestOpen(false);
-            setRequestForm({
-                date: formatLocalDate(new Date()),
-                session_id: '',
-                subject: '',
-                request_type: 'leave',
-                reason: '',
-            });
-            fetchLogs(filters);
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to submit request');
-        }
-    };
+    const reload = useAutoLoad({ filters, load: fetchLogs });
 
     if (loading) return <Loader fullScreen />;
 
@@ -210,7 +123,7 @@ const StudentDashboard = () => {
                 title="My Attendance"
                 subtitle="Track your recorded class sessions and attendance rate"
                 action={
-                    <Button variant="outlined" onClick={handleOpenRequestDialog}>
+                    <Button variant="outlined" onClick={() => setRequestOpen(true)}>
                         Request Leave / Correction
                     </Button>
                 }
@@ -369,33 +282,13 @@ const StudentDashboard = () => {
                                     <MenuItem value="Absent">Absent</MenuItem>
                                 </Select>
                             </FormControl>
-                            <TextField
-                                label="Start Date"
-                                type="date"
-                                size="small"
-                                InputLabelProps={{ shrink: true }}
-                                value={filters.start_date}
-                                onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
-                            />
-                            <TextField
-                                label="End Date"
-                                type="date"
-                                size="small"
-                                InputLabelProps={{ shrink: true }}
-                                value={filters.end_date}
-                                onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
-                            />
-                            <Button variant="contained" size="small" onClick={() => fetchLogs(filters)}>
-                                Apply
-                            </Button>
+                            <DateRangeFields filters={filters} onChange={setFilters} />
                             <Button
                                 variant="outlined"
                                 size="small"
                                 onClick={() => {
-                                    const cleared = { status: '', start_date: '', end_date: '' };
                                     setSubjectFilter('');
-                                    setFilters(cleared);
-                                    fetchLogs(cleared);
+                                    setFilters({ status: '', start_date: '', end_date: '' });
                                 }}
                             >
                                 Reset
@@ -442,7 +335,7 @@ const StudentDashboard = () => {
                                                         color: 'text.secondary',
                                                     }}
                                                 >
-                                                    {log.session_id ? log.session_id.split('T')[0] : 'N/A'}
+                                                    {formatSession(log.session_id)}
                                                 </Typography>
                                             </TableCell>
                                         </TableRow>
@@ -475,7 +368,7 @@ const StudentDashboard = () => {
                                     {myRequests.map((req) => (
                                         <TableRow key={req.id} hover>
                                             <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
-                                                {req.session_id.split('T')[0]}
+                                                {formatSession(req.session_id)}
                                                 {req.subject ? ` · ${req.subject}` : ''}
                                             </TableCell>
                                             <TableCell sx={{ textTransform: 'capitalize' }}>
@@ -509,12 +402,10 @@ const StudentDashboard = () => {
             <LeaveRequestDialog
                 open={requestOpen}
                 onClose={() => setRequestOpen(false)}
-                requestForm={requestForm}
-                setRequestForm={setRequestForm}
-                dateSessions={dateSessions}
-                loadingSessions={loadingSessions}
-                onDateChange={handleRequestDateChange}
-                onSubmit={handleSubmitRequest}
+                onSent={() => {
+                    setRequestOpen(false);
+                    reload();
+                }}
             />
         </Box>
     );

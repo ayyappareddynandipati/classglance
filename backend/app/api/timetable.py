@@ -8,6 +8,7 @@ from ..core.database import get_db
 from ..models.models import Section, TimetableSlot, User
 from ..schemas.timetable import TimetableCreate
 from ..services.audit import record_audit
+from ..services.form_checks import required
 from ..services.spreadsheet import cell_str, read_uploaded_spreadsheet
 
 router = APIRouter()
@@ -31,6 +32,39 @@ def _overlaps(a_start: str, a_end: str, b_start: str, b_end: str) -> bool:
     return a_start < b_end and b_start < a_end
 
 
+def _booked_slots(db: Session) -> list[tuple]:
+    """(section name, section id, teacher id, teacher name, day, start, end, subject) of every slot with valid times."""
+    rows = (
+        db.query(TimetableSlot, Section.name, User.username)
+        .join(Section, TimetableSlot.section_id == Section.id)
+        .outerjoin(User, TimetableSlot.faculty_id == User.id)
+    )
+    booked = []
+    for slot, section_name, username in rows:
+        start, end = _hhmm(slot.start_time), _hhmm(slot.end_time)
+        if start and end:
+            booked.append(
+                (section_name, slot.section_id, slot.faculty_id, username, slot.day_of_week, start, end, slot.subject)
+            )
+    return booked
+
+
+def _find_clash(booked: list[tuple], section: Section, faculty: Optional[User], day: str, start: str, end: str) -> Optional[tuple]:
+    """(teacher name or None, "section subject on day time") of a class at the same time, or None.
+
+    The teacher name is set when the teacher, not the section, is busy.
+    """
+    for b_name, b_section_id, b_faculty_id, b_username, b_day, b_start, b_end, b_subject in booked:
+        if b_day != day or not _overlaps(start, end, b_start, b_end):
+            continue
+        when = f"{b_name} {b_subject} on {b_day} {b_start}-{b_end}"
+        if b_section_id == section.id:
+            return None, when
+        if faculty and b_faculty_id == faculty.id:
+            return b_username, when
+    return None
+
+
 @router.post("/")
 def create_timetable_slot(
     payload: TimetableCreate,
@@ -45,9 +79,12 @@ def create_timetable_slot(
     if day not in VALID_DAYS:
         raise HTTPException(status_code=400, detail=f"day_of_week must be one of {sorted(VALID_DAYS)}")
 
-    subject = (payload.subject or "").strip()
-    if not subject:
-        raise HTTPException(status_code=400, detail="Subject is required")
+    subject = required(payload.subject, "Subject is required")
+    start, end = _hhmm(payload.start_time), _hhmm(payload.end_time)
+    if not start or not end:
+        raise HTTPException(status_code=400, detail="Enter the start and end time, like 09:00")
+    if end <= start:
+        raise HTTPException(status_code=400, detail="The end time must be after the start time")
 
     faculty = None
     if payload.faculty_id is not None:
@@ -55,13 +92,19 @@ def create_timetable_slot(
         if not faculty:
             raise HTTPException(status_code=404, detail="Faculty user not found")
 
+    clash = _find_clash(_booked_slots(db), section, faculty, day, start, end)
+    if clash:
+        teacher, when = clash
+        reason = f"This time clashes: {teacher} already teaches {when}" if teacher else f"This time clashes with {when}"
+        raise HTTPException(status_code=400, detail=reason)
+
     slot = TimetableSlot(
         section_id=section.id,
         faculty_id=faculty.id if faculty else None,
         subject=subject,
         day_of_week=day,
-        start_time=payload.start_time.strip(),
-        end_time=payload.end_time.strip(),
+        start_time=start,
+        end_time=end,
     )
     db.add(slot)
     db.commit()
@@ -111,13 +154,8 @@ async def import_timetable_slots(
     faculty_by_username = {
         u.username.strip().lower(): u for u in db.query(User).filter(User.role == "faculty").all()
     }
-    usernames_by_id = {u.id: u.username for u in faculty_by_username.values()}
     # Every slot already booked, plus the ones this file adds, to catch double-booking.
-    booked = []
-    for s in db.query(TimetableSlot).all():
-        start, end = _hhmm(s.start_time), _hhmm(s.end_time)
-        if start and end and s.section_id in sections_by_id:
-            booked.append((s.section_id, s.faculty_id, s.day_of_week, start, end, s.subject))
+    booked = _booked_slots(db)
 
     created = []
     errors = []
@@ -173,19 +211,11 @@ async def import_timetable_slots(
                 errors.append(f"Row {row_num} ({sec.name}): faculty '{raw_faculty}' not found")
                 continue
 
-        clash = None
-        for b_sec, b_fac, b_day, b_start, b_end, b_subject in booked:
-            if b_day != day or not _overlaps(start_time, end_time, b_start, b_end):
-                continue
-            when = f"{sections_by_id[b_sec].name} {b_subject} on {b_day} {b_start}-{b_end}"
-            if b_sec == sec.id:
-                clash = f"clashes with {when}"
-            elif fac and b_fac == fac.id:
-                clash = f"{usernames_by_id.get(fac.id, fac.username)} already teaches {when}"
-            if clash:
-                break
+        clash = _find_clash(booked, sec, fac, day, start_time, end_time)
         if clash:
-            errors.append(f"Row {row_num} ({sec.name}): {clash}")
+            teacher, when = clash
+            reason = f"{teacher} already teaches {when}" if teacher else f"clashes with {when}"
+            errors.append(f"Row {row_num} ({sec.name}): {reason}")
             continue
 
         slot = TimetableSlot(
@@ -198,7 +228,9 @@ async def import_timetable_slots(
         )
         db.add(slot)
         db.flush()
-        booked.append((sec.id, slot.faculty_id, day, start_time, end_time, subject))
+        booked.append(
+            (sec.name, sec.id, slot.faculty_id, fac.username if fac else None, day, start_time, end_time, subject)
+        )
         created.append(
             {
                 "id": slot.id,

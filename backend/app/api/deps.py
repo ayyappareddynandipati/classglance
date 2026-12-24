@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.database import get_db
-from app.models.models import FacultySection, User
+from app.demo.seed import DEMO_SECTION_NAME
+from app.models.models import FacultySection, Section, Student, User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
@@ -72,17 +73,24 @@ def get_current_staff(current_user: User = Depends(get_current_user)):
 
 
 def get_faculty_assigned_section_ids(db: Session, user: User) -> Optional[Set[int]]:
-    """Return assigned section IDs for restricted faculty, or None for non-faculty roles."""
-    if user.role != "faculty":
+    """The only section IDs this user may see, or None for no limit.
+
+    Faculty see their assigned sections and students their own one. Demo accounts, the demo admin too,
+    see only the demo section. Only a real admin has no limit.
+    """
+    if user.is_demo:
+        return {row[0] for row in db.query(Section.id).filter(Section.name == DEMO_SECTION_NAME)}
+    if user.role == "admin":
         return None
-    rows = db.query(FacultySection.section_id).filter(FacultySection.user_id == user.id).all()
-    if not rows:
-        return set()
-    return {row[0] for row in rows}
+    if user.role == "faculty":
+        rows = db.query(FacultySection.section_id).filter(FacultySection.user_id == user.id)
+    else:
+        rows = db.query(Student.section_id).filter(Student.roll_number == user.username)
+    return {row[0] for row in rows if row[0] is not None}
 
 
-def ensure_section_access(db: Session, user: User, section_id: int) -> None:
-    """Reject faculty access to sections outside their explicit assignments."""
+def ensure_section_access(db: Session, user: User, section_id: Optional[int]) -> None:
+    """Reject access to a section this user may not see."""
     assigned = get_faculty_assigned_section_ids(db, user)
     if assigned is not None and section_id not in assigned:
         raise HTTPException(status_code=403, detail="Not authorized for this section")

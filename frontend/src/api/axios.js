@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { READ_ONLY_DEMO_EVENT } from '../utils/demoData';
 import {
-    clearAllAuthStorage,
+    clearDemoStorage,
     clearStoredActiveRole,
     getRoleFromPath,
     getStoredActiveRole,
     getStoredSessions,
+    isDemoTab,
     setLegacyActiveSession,
     setStoredActiveRole,
     setStoredSessions,
@@ -50,6 +51,8 @@ api.interceptors.request.use(
     (config) => {
         const url = config?.url || '';
         const isAuthRequest = url.includes('/auth/token');
+        // Remember who asked: by the time the answer comes, this tab may have changed between demo and real login.
+        config.sentByDemo = !isAuthRequest && isDemoTab();
         if (isAuthRequest) {
             return config;
         }
@@ -76,6 +79,20 @@ api.interceptors.response.use(
         if (error?.response?.status === 403 && error?.response?.data?.readOnly) {
             window.dispatchEvent(new CustomEvent(READ_ONLY_DEMO_EVENT));
         }
+        const demoTab = isDemoTab();
+        const sentByDemo = error?.config?.sentByDemo ?? demoTab;
+        if (demoTab || sentByDemo) {
+            // A demo login the server no longer accepts: end the demo and start over from home.
+            // Nothing else here may end a login: a wrong password on the sign-in form is not a reason
+            // to stop the demo, and a demo must never sign out a real login.
+            if (error?.response?.status === 401 && demoTab && sentByDemo) {
+                clearDemoStorage();
+                if (window.location.pathname !== '/') {
+                    window.location.href = '/';
+                }
+            }
+            return Promise.reject(error);
+        }
         if (error?.response?.status === 403 && error?.response?.data?.passwordChangeRequired) {
             // An admin reset this password while the user was signed in: sign in again and choose a new one.
             removeSessionForRole(resolveRoleContext());
@@ -84,15 +101,6 @@ api.interceptors.response.use(
             }
         }
         if (error?.response?.status === 401) {
-            const activeSession = getStoredSessions()[resolveRoleContext()];
-            if (activeSession?.readOnly) {
-                // A demo login the server no longer accepts: drop all demo sessions and start over from home.
-                clearAllAuthStorage();
-                if (window.location.pathname !== '/') {
-                    window.location.href = '/';
-                }
-                return Promise.reject(error);
-            }
             removeSessionForRole(resolveRoleContext());
             if (window.location.pathname !== '/login') {
                 window.location.href = '/login';

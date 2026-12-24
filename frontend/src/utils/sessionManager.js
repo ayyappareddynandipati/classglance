@@ -42,13 +42,32 @@ export const getRoleFromPath = (pathname = '') => {
     return null;
 };
 
-export const getStoredSessions = () => {
-    const raw = safeParse(localStorage.getItem(SESSION_STORAGE_KEY), {});
+// Real logins live in localStorage: every tab shares them and they survive closing the browser.
+// Demo logins live in sessionStorage: they belong to one tab and end when it is closed.
+// While a tab has a demo login (even an expired one), it never reads or changes the real logins.
+export const isDemoTab = () => sessionStorage.getItem(SESSION_STORAGE_KEY) !== null;
+
+export const clearDemoStorage = () => {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    sessionStorage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
+};
+
+const tabStorage = () => (isDemoTab() ? sessionStorage : localStorage);
+
+const readSessions = (storage) => {
+    const raw = safeParse(storage.getItem(SESSION_STORAGE_KEY), {});
     const sessions = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const isDemoStorage = storage === sessionStorage;
 
     const validSessions = {};
+    let oldDemoFound = false;
     for (const [role, session] of Object.entries(sessions)) {
         if (!session || typeof session !== 'object') continue;
+        // Earlier versions saved demo logins next to the real ones. Drop them.
+        if (session.readOnly && !isDemoStorage) {
+            oldDemoFound = true;
+            continue;
+        }
         if (!session.token || !session.username) continue;
         if (isTokenExpired(session.token)) continue;
 
@@ -63,31 +82,43 @@ export const getStoredSessions = () => {
     }
 
     if (JSON.stringify(validSessions) !== JSON.stringify(sessions)) {
-        setStoredSessions(validSessions);
+        storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(validSessions));
+    }
+    if (oldDemoFound) {
+        clearLegacySession();
+        if (!validSessions[storage.getItem(ACTIVE_ROLE_STORAGE_KEY)]) storage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
     }
 
     return validSessions;
 };
 
+/** The logins this tab uses: its demo logins, or the real ones. */
+export const getStoredSessions = () => readSessions(tabStorage());
+
+/** The real logins, also while this tab shows the demo. */
+export const getRealSessions = () => readSessions(localStorage);
+
 export const setStoredSessions = (sessions) => {
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions || {}));
+    const isDemo = Object.values(sessions || {}).some((session) => session?.readOnly);
+    (isDemo ? sessionStorage : localStorage).setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions || {}));
 };
 
-export const getStoredActiveRole = () => localStorage.getItem(ACTIVE_ROLE_STORAGE_KEY);
+export const getStoredActiveRole = () => tabStorage().getItem(ACTIVE_ROLE_STORAGE_KEY);
 
 export const setStoredActiveRole = (role) => {
     if (!role) {
         clearStoredActiveRole();
         return;
     }
-    localStorage.setItem(ACTIVE_ROLE_STORAGE_KEY, role);
+    tabStorage().setItem(ACTIVE_ROLE_STORAGE_KEY, role);
 };
 
 export const clearStoredActiveRole = () => {
-    localStorage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
+    tabStorage().removeItem(ACTIVE_ROLE_STORAGE_KEY);
 };
 
 export const setLegacyActiveSession = (session) => {
+    if (session?.readOnly) return; // only real logins use these keys
     if (!session) {
         clearLegacySession();
         return;

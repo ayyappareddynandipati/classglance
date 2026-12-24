@@ -20,15 +20,15 @@ import {
     Tooltip,
 } from '@mui/material';
 import { Download, Search as SearchIcon, Visibility } from '@mui/icons-material';
+import DateRangeFields from '../../components/common/DateRangeFields';
 import EmptyState from '../../components/common/EmptyState';
-import { formatDateTime } from '../../utils/formatDateTime';
+import { formatDateTime, formatSession } from '../../utils/formatDateTime';
 
 const PastSessionsTab = ({
     sections,
     pastSessions,
     historyFilters,
     setHistoryFilters,
-    fetchPastSessions,
     openHistorySessionLogs,
     downloadReport,
 }) => {
@@ -82,35 +82,15 @@ const PastSessionsTab = ({
                         ),
                     }}
                 />
-                <TextField
-                    label="Start Date"
-                    type="date"
-                    size="small"
-                    InputLabelProps={{ shrink: true }}
-                    value={historyFilters.start_date}
-                    onChange={(e) => setHistoryFilters({ ...historyFilters, start_date: e.target.value })}
-                />
-                <TextField
-                    label="End Date"
-                    type="date"
-                    size="small"
-                    InputLabelProps={{ shrink: true }}
-                    value={historyFilters.end_date}
-                    onChange={(e) => setHistoryFilters({ ...historyFilters, end_date: e.target.value })}
-                />
-                <Button variant="contained" onClick={() => fetchPastSessions(historyFilters)}>
-                    Apply
-                </Button>
+                <DateRangeFields filters={historyFilters} onChange={setHistoryFilters} />
                 <Button
                     variant="outlined"
                     onClick={() => {
-                        const cleared = { section_id: '', start_date: '', end_date: '' };
                         setSubjectFilter('');
-                        setHistoryFilters(cleared);
-                        fetchPastSessions(cleared);
+                        setHistoryFilters({ section_id: '', start_date: '', end_date: '' });
                     }}
                 >
-                    Clear
+                    Reset
                 </Button>
             </Box>
 
@@ -138,7 +118,7 @@ const PastSessionsTab = ({
                             {filteredSessions.map((sessionItem) => (
                                 <TableRow key={`${sessionItem.session_id}-${sessionItem.section_id}`} hover>
                                     <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: '0.8125rem' }}>
-                                        {sessionItem.session_id}
+                                        {formatSession(sessionItem.session_id)}
                                     </TableCell>
                                     <TableCell>{sessionItem.section_name}</TableCell>
                                     <TableCell>{sessionItem.subject || '—'}</TableCell>

@@ -21,7 +21,7 @@ import {
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
 import { useAuth } from '../context/AuthContext';
-import { ROLE_HOME_PATH } from '../utils/sessionManager';
+import { getRealSessions, ROLE_HOME_PATH } from '../utils/sessionManager';
 import usePageTitle from '../hooks/usePageTitle';
 
 const STEPS = [
@@ -155,8 +155,14 @@ const SECTION_HEADING = { fontSize: { xs: '1.75rem', md: '1.875rem' }, fontWeigh
 
 const Landing = () => {
     usePageTitle();
-    const { user } = useAuth();
+    const { user: tabUser, exitDemo } = useAuth();
+    // A demo login never counts as signed in here. Behind it there may still be a real login.
+    const isDemo = Boolean(tabUser?.readOnly);
+    const realRoles = isDemo ? Object.keys(getRealSessions()) : [];
+    const user = isDemo ? realRoles.length > 0 && { role: realRoles[0] } : tabUser;
     const dashboardPath = user?.role ? ROLE_HOME_PATH[user.role] || '/login' : '/login';
+    // "Open Dashboard" must open the real dashboard, so it ends the demo first.
+    const handleCtaClick = isDemo && user ? exitDemo : undefined;
     const ctaLabel = user ? 'Open Dashboard' : 'Sign in';
     const [menuOpen, setMenuOpen] = React.useState(false);
 
@@ -256,6 +262,7 @@ const Landing = () => {
                             <Button
                                 component={RouterLink}
                                 to={dashboardPath}
+                                onClick={handleCtaClick}
                                 variant="contained"
                                 size="small"
                                 endIcon={<ArrowForward sx={{ fontSize: 16 }} />}
@@ -370,6 +377,7 @@ const Landing = () => {
                                 <Button
                                     component={RouterLink}
                                     to={dashboardPath}
+                                    onClick={handleCtaClick}
                                     variant="contained"
                                     size="large"
                                     endIcon={<ArrowForward sx={{ fontSize: 18 }} />}
@@ -823,6 +831,7 @@ const Landing = () => {
                             <Button
                                 component={RouterLink}
                                 to={dashboardPath}
+                                onClick={handleCtaClick}
                                 variant="contained"
                                 size="large"
                                 endIcon={<ArrowForward sx={{ fontSize: 18 }} />}
@@ -872,6 +881,19 @@ const Landing = () => {
                             aria-label="Project links"
                             sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2.5, rowGap: 1 }}
                         >
+                            <Typography
+                                component={RouterLink}
+                                to="/privacy"
+                                variant="body2"
+                                sx={{
+                                    color: 'text.secondary',
+                                    textDecoration: 'underline',
+                                    textUnderlineOffset: 3,
+                                    '&:hover': { color: 'text.primary' },
+                                }}
+                            >
+                                Privacy
+                            </Typography>
                             {[
                                 { label: 'GitHub', aria: 'Source code on GitHub', href: REPO_URL },
                                 { label: 'API docs', href: API_DOCS_URL },

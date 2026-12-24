@@ -1,27 +1,15 @@
-from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
+from fastapi import APIRouter, Depends
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..api import deps
 from ..core.database import get_db
 from ..models.models import AuditLog, User
+from ..services.form_checks import date_range
 
 router = APIRouter()
-
-
-def _parse_audit_date(date_str: Optional[str], end_of_day: bool = False) -> Optional[datetime]:
-    if not date_str:
-        return None
-    try:
-        parsed = datetime.strptime(date_str.strip(), "%Y-%m-%d")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.") from None
-    if end_of_day:
-        return parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
-    return parsed
 
 
 @router.get("/")
@@ -36,6 +24,8 @@ def list_audit_logs(
     current_admin: User = Depends(deps.get_current_active_admin),
 ):
     query = db.query(AuditLog)
+    if current_admin.is_demo:
+        query = query.filter(AuditLog.actor_username.in_(select(User.username).where(User.is_demo == 1)))
     if action and action.strip():
         query = query.filter(AuditLog.action == action.strip())
     if actor and actor.strip():
@@ -49,8 +39,7 @@ def list_audit_logs(
                 AuditLog.details.ilike(term),
             )
         )
-    start_dt = _parse_audit_date(start_date, end_of_day=False)
-    end_dt = _parse_audit_date(end_date, end_of_day=True)
+    start_dt, end_dt = date_range(start_date, end_date)
     if start_dt:
         query = query.filter(AuditLog.created_at >= start_dt)
     if end_dt:

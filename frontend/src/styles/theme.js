@@ -206,7 +206,24 @@ const theme = createTheme({
                 },
             },
         },
+        // Menus, dropdowns and dialogs must not hide the page scroll bar: the page would jump sideways.
+        // MuiPopover (menus, dropdowns) has its own default, so it needs the setting too.
+        MuiModal: {
+            defaultProps: { disableScrollLock: true },
+        },
+        MuiPopover: {
+            defaultProps: { disableScrollLock: true },
+            styleOverrides: {
+                paper: { overscrollBehavior: 'contain' },
+            },
+        },
+        MuiDialogContent: {
+            styleOverrides: {
+                root: { overscrollBehavior: 'contain' },
+            },
+        },
         MuiDialog: {
+            defaultProps: { disableScrollLock: true },
             styleOverrides: {
                 paper: {
                     borderRadius: 16,

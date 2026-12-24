@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { API, ADMIN, PAGES, expectNotBlank, loginAsAdmin, useDemo, watch } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { API, ADMIN, PAGES, demoSessions, expectNotBlank, loginAsAdmin, useDemo, watch } from './helpers';
 
 // Known, expected noise: a deliberate 401 from the wrong-password test and mocked failures.
 const EXPECTED = [/\/auth\/token/, /qa-mock/];
@@ -180,10 +180,18 @@ test.describe('Live demo', () => {
         await useDemo(page, 'faculty');
         await page.goto('/faculty');
         await page.getByRole('button', { name: 'Try on sample class photo' }).click();
-        await expect(page.getByText('Preview only — nothing was saved')).toBeVisible({ timeout: 45_000 });
+        const note = page.getByText('these students would be marked Present. Nothing was saved.');
+        await expect(note).toBeVisible({ timeout: 45_000 });
+        const log = page.getByRole('region', { name: 'Attendance log' });
         for (const name of ['Karthik Selvam', 'Amara Okafor', 'Rohan Malhotra', 'David Leota', 'Priya Reddy']) {
-            await expect(page.getByText(new RegExp(name))).toBeVisible();
+            await expect(log.getByRole('listitem').filter({ hasText: name })).toContainText(/\d+%Present/);
         }
+        await expect(page.getByRole('button', { name: 'View Students Detected list' })).toContainText('5');
+        await expect(page.getByRole('button', { name: 'View Total Logs list' })).toContainText('5 (preview)');
+
+        await page.getByRole('button', { name: 'Clear preview' }).click();
+        await expect(note).toBeHidden();
+        await expect(log.getByRole('listitem')).toHaveCount(0);
     });
 
     test('a write in the demo shows the read-only toast', async ({ page }) => {
@@ -233,14 +241,110 @@ test.describe('Live demo', () => {
         await expect(page.getByText('Karthik Selvam')).toHaveCount(0);
     });
 
-    test('demo student: leave/correction modal opens and Esc closes it', async ({ page }) => {
+    test('demo student: leave/correction modal needs a reason, saves nothing, and Esc closes it', async ({ page }) => {
+        const sent: string[] = [];
+        page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/attendance/requests') && sent.push(r.url()));
         await useDemo(page, 'student');
         await page.goto('/student');
         await page.getByRole('button', { name: 'Request Leave / Correction' }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Submit Request' })).toBeDisabled();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await page.getByRole('button', { name: 'Submit Request' }).click();
+        await expect(dialog.getByText('Write a reason for your request')).toBeVisible();
+        expect(sent, 'a request without a reason is not sent').toEqual([]);
+
+        await dialog.getByLabel(/^Reason/).fill('Fever');
+        await page.getByRole('button', { name: 'Submit Request' }).click();
+        await expect(page.getByText('Read-only demo: changes are disabled. Explore as much as you like.')).toBeVisible();
+        await expect(dialog.getByLabel(/^Reason/)).toHaveValue('Fever');
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toBeHidden();
+    });
+});
+
+test.describe('Demo login and real login', () => {
+    const startDemo = async (page: Page, role: string) => {
+        await page.getByRole('button', { name: new RegExp(`^${role}`) }).click();
+        await expect(page).toHaveURL(new RegExp(`/${role.toLowerCase()}$`), { timeout: 30_000 });
+        await expect(page.getByLabel('Read-only demo banner')).toBeVisible();
+    };
+
+    test('@core refresh keeps the demo open; closing the tab ends it', async ({ page, context }) => {
+        await page.goto('/');
+        await startDemo(page, 'Faculty');
+        await page.reload();
+        await expect(page).toHaveURL(/\/faculty$/);
+        await expect(page.getByLabel('Read-only demo banner')).toBeVisible();
+
+        await page.close();
+        const next = await context.newPage();
+        await next.goto('/');
+        for (const role of ['Admin', 'Faculty', 'Student']) {
+            await expect(next.getByRole('button', { name: new RegExp(`^${role}`) })).toBeVisible();
+        }
+        await expect(next.getByRole('link', { name: /Dashboard/ })).toHaveCount(0);
+        await next.getByRole('link', { name: 'Sign in' }).first().click();
+        await expect(next.getByLabel('Username')).toBeVisible();
+        await next.goto('/faculty');
+        await expect(next).toHaveURL(/\/login$/);
+    });
+
+    test('@core with a demo open, home still offers "Sign in", and a wrong password does not end the demo', async ({ page }) => {
+        await page.goto('/');
+        await startDemo(page, 'Admin');
+        await page.goto('/');
+        await expect(page.getByRole('link', { name: /Dashboard/ })).toHaveCount(0);
+        await page.getByRole('link', { name: 'Sign in' }).first().click();
+        await page.getByLabel('Username').fill('nobody-here');
+        await page.getByLabel(/^Password/).fill('wrong-password');
+        await page.getByRole('button', { name: /^sign in$/i }).click();
+        await expect(page.getByText('Invalid username or password')).toBeVisible();
+        await expect(page).toHaveURL(/\/login$/);
+        await page.goto('/admin');
+        await expect(page.getByLabel('Read-only demo banner')).toBeVisible();
+    });
+
+    test('@core a demo never signs out a real login, and Exit Demo returns to it', async ({ page, context }) => {
+        await loginAsAdmin(page);
+        const demoTab = await context.newPage();
+        await demoTab.goto('/login');
+        await startDemo(demoTab, 'Admin');
+
+        await page.reload();
+        await expect(page).toHaveURL(/\/admin$/);
+        await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
+        await expect(page.getByLabel('Read-only demo banner')).toHaveCount(0);
+
+        await demoTab.getByRole('button', { name: 'Exit Demo' }).click();
+        await expect(demoTab).toHaveURL(/\/$/);
+        await demoTab.getByRole('link', { name: 'Open Dashboard' }).first().click();
+        await expect(demoTab).toHaveURL(/\/admin$/);
+        await expect(demoTab.getByRole('button', { name: 'Logout' })).toBeVisible();
+    });
+
+    test('@core a real sign-in ends the demo in that tab and stays signed in after the tab is closed', async ({ page, context }) => {
+        await page.goto('/');
+        await startDemo(page, 'Student');
+        await loginAsAdmin(page);
+        await expect(page.getByLabel('Read-only demo banner')).toHaveCount(0);
+        await page.close();
+        const next = await context.newPage();
+        await next.goto('/');
+        await expect(next.getByRole('link', { name: 'Open Dashboard' }).first()).toBeVisible();
+    });
+
+    test('@core a demo login saved by the old version is removed', async ({ page, request }) => {
+        const { admin } = await demoSessions(request);
+        await page.goto('/');
+        await page.evaluate((token) => {
+            const old = { admin: { token, username: 'demo_admin', role: 'admin', first_login: false, readOnly: true } };
+            localStorage.setItem('auth_sessions_v1', JSON.stringify(old));
+            localStorage.setItem('active_role_v1', 'admin');
+        }, admin.access_token);
+        await page.reload();
+        await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Dashboard/ })).toHaveCount(0);
+        expect(await page.evaluate(() => localStorage.getItem('auth_sessions_v1'))).toBe('{}');
     });
 });
 

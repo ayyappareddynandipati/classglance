@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import attendance, audit, auth, demo, sections, students, timetable, users
@@ -46,6 +46,12 @@ async def read_only_demo_handler(request, exc):
 @app.exception_handler(PasswordChangeRequiredError)
 async def password_change_required_handler(request, exc):
     return JSONResponse(status_code=403, content={"detail": PASSWORD_CHANGE_MESSAGE, "passwordChangeRequired": True})
+
+@app.exception_handler(IntegrityError)
+async def already_exists_handler(request, exc):
+    # Two people saved the same roll number, username or section name at the same moment.
+    logger.warning("Refused by the database: %s", type(exc.orig).__name__)
+    return JSONResponse(status_code=409, content={"detail": "This already exists. Refresh the page and check."})
 
 # CORS: comma-separated list in CORS_ORIGINS (e.g. your Vercel URL), local dev ports by default
 origins = [

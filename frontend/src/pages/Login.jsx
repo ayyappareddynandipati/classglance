@@ -22,7 +22,26 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import ChangePassword from '../components/ChangePassword';
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
+import useFormSave from '../hooks/useFormSave';
 import usePageTitle from '../hooks/usePageTitle';
+import { checkForm, newPasswordRule, optionalEmail, required } from '../utils/formRules';
+
+const SIGN_IN_RULES = {
+    username: required('Enter your username'),
+    password: required('Enter your password'),
+};
+const OTP_REQUEST_RULES = {
+    username: required('Enter your username'),
+    email: (value) => required('Enter your registered email')(value) || optionalEmail(value),
+};
+const OTP_RESET_RULES = {
+    otp: required('Enter the 6-digit OTP from your email'),
+    new_password: newPasswordRule,
+};
+const OTP_SERVER_FIELDS = [
+    [/otp/i, 'otp'],
+    [/password/i, 'new_password'],
+];
 
 const SAMPLE_DETECTIONS = [
     { roll: 'CS24012', name: 'Ananya Rao', score: '0.84', left: '14%', top: '22%', width: '24%', height: '48%' },
@@ -42,14 +61,20 @@ const Login = () => {
     const [otpStep, setOtpStep] = useState('request');
     const [otpForm, setOtpForm] = useState({ username: '', email: '', otp: '', new_password: '' });
     const [otpNotice, setOtpNotice] = useState('');
-    const [otpError, setOtpError] = useState('');
-    const [otpLoading, setOtpLoading] = useState(false);
+    const [missing, setMissing] = useState({}); // empty sign-in fields
+    const otpRequest = useFormSave(OTP_REQUEST_RULES);
+    const otpReset = useFormSave(OTP_RESET_RULES, OTP_SERVER_FIELDS);
+    const otpLoading = otpRequest.saving || otpReset.saving;
+    const otpError = (otpStep === 'request' ? otpRequest : otpReset).errors.form;
     const { user, login, logout } = useAuth();
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        const empty = checkForm({ username, password }, SIGN_IN_RULES);
+        setMissing(empty);
+        if (Object.keys(empty).length > 0) return;
         setLoading(true);
 
         try {
@@ -106,7 +131,8 @@ const Login = () => {
         setOtpStep('request');
         setOtpForm({ username: username || '', email: '', otp: '', new_password: '' });
         setOtpNotice('');
-        setOtpError('');
+        otpRequest.resetErrors();
+        otpReset.resetErrors();
         setForgotOpen(true);
     };
 
@@ -114,54 +140,51 @@ const Login = () => {
         setForgotOpen(false);
     };
 
-    const handleRequestOtp = async () => {
-        setOtpError('');
+    const handleRequestOtp = () => {
         setOtpNotice('');
-        if (!otpForm.username.trim() || !otpForm.email.trim()) {
-            setOtpError('Enter both username and registered email');
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otpForm.email.trim())) {
-            setOtpError('Enter a valid email address, like name@college.edu');
-            return;
-        }
-        setOtpLoading(true);
-        try {
-            const res = await api.post('/auth/request-otp', {
-                username: otpForm.username.trim(),
-                email: otpForm.email.trim(),
-            });
-            setOtpNotice(res.data?.message || 'OTP sent if the username and email match.');
-            setOtpStep('confirm');
-        } catch (err) {
-            setOtpError(err.response?.data?.detail || 'Failed to send OTP');
-        } finally {
-            setOtpLoading(false);
-        }
+        otpRequest.save(
+            otpForm,
+            async () => {
+                const res = await api.post('/auth/request-otp', {
+                    username: otpForm.username.trim(),
+                    email: otpForm.email.trim(),
+                });
+                setOtpNotice(res.data?.message || 'OTP sent if the username and email match.');
+                otpReset.resetErrors();
+                setOtpStep('confirm');
+            },
+            'Failed to send OTP',
+        );
     };
 
-    const handleResetWithOtp = async () => {
-        setOtpError('');
+    const handleResetWithOtp = () => {
         setOtpNotice('');
-        if (!otpForm.otp.trim() || otpForm.new_password.length < 6) {
-            setOtpError('Enter the 6-digit OTP and a new password (at least 6 characters)');
-            return;
-        }
-        setOtpLoading(true);
-        try {
-            await api.post('/auth/reset-password-otp', {
-                username: otpForm.username.trim(),
-                otp: otpForm.otp.trim(),
-                new_password: otpForm.new_password,
-            });
-            setForgotOpen(false);
-            alert('Password reset successfully. Sign in with your new password.');
-        } catch (err) {
-            setOtpError(err.response?.data?.detail || 'Invalid or expired OTP');
-        } finally {
-            setOtpLoading(false);
-        }
+        otpReset.save(
+            otpForm,
+            async () => {
+                await api.post('/auth/reset-password-otp', {
+                    username: otpForm.username.trim(),
+                    otp: otpForm.otp.trim(),
+                    new_password: otpForm.new_password,
+                });
+                setForgotOpen(false);
+                alert('Password reset successfully. Sign in with your new password.');
+            },
+            'Invalid or expired OTP',
+        );
     };
+
+    const bindOtp = (form, field) => ({
+        required: true,
+        fullWidth: true,
+        value: otpForm[field],
+        onChange: (e) => {
+            setOtpForm({ ...otpForm, [field]: e.target.value });
+            form.clearError(field, 'form');
+        },
+        disabled: otpLoading,
+        ...form.fieldProps(field),
+    });
 
     return (
         <Box
@@ -379,6 +402,7 @@ const Login = () => {
                         <Box
                             id="login-form"
                             component="form"
+                            noValidate
                             onSubmit={handleSubmit}
                             sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
                         >
@@ -388,7 +412,12 @@ const Login = () => {
                                 fullWidth
                                 required
                                 value={username}
-                                onChange={(e) => setUsername(e.target.value)}
+                                onChange={(e) => {
+                                    setUsername(e.target.value);
+                                    setMissing({ ...missing, username: '' });
+                                }}
+                                error={Boolean(missing.username)}
+                                helperText={missing.username}
                                 autoFocus
                                 disabled={loading}
                             />
@@ -400,7 +429,12 @@ const Login = () => {
                                 fullWidth
                                 required
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                    setMissing({ ...missing, password: '' });
+                                }}
+                                error={Boolean(missing.password)}
+                                helperText={missing.password}
                                 disabled={loading}
                                 InputProps={{
                                     endAdornment: (
@@ -463,38 +497,16 @@ const Login = () => {
                                     Enter your username and registered e-mail to receive a 6-digit OTP. If you do not
                                     have an e-mail on file, contact an administrator.
                                 </Typography>
-                                <TextField
-                                    label="Username"
-                                    fullWidth
-                                    value={otpForm.username}
-                                    onChange={(e) => setOtpForm({ ...otpForm, username: e.target.value })}
-                                    disabled={otpLoading}
-                                />
-                                <TextField
-                                    label="Registered Email"
-                                    type="email"
-                                    fullWidth
-                                    value={otpForm.email}
-                                    onChange={(e) => setOtpForm({ ...otpForm, email: e.target.value })}
-                                    disabled={otpLoading}
-                                />
+                                <TextField label="Username" {...bindOtp(otpRequest, 'username')} />
+                                <TextField label="Registered Email" type="email" {...bindOtp(otpRequest, 'email')} />
                             </>
                         ) : (
                             <>
-                                <TextField
-                                    label="6-digit OTP"
-                                    fullWidth
-                                    value={otpForm.otp}
-                                    onChange={(e) => setOtpForm({ ...otpForm, otp: e.target.value })}
-                                    disabled={otpLoading}
-                                />
+                                <TextField label="6-digit OTP" {...bindOtp(otpReset, 'otp')} />
                                 <TextField
                                     label="New Password"
                                     type="password"
-                                    fullWidth
-                                    value={otpForm.new_password}
-                                    onChange={(e) => setOtpForm({ ...otpForm, new_password: e.target.value })}
-                                    disabled={otpLoading}
+                                    {...bindOtp(otpReset, 'new_password')}
                                 />
                             </>
                         )}

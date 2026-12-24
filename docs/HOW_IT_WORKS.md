@@ -1,6 +1,6 @@
 # How ClassGlance works
 
-This page explains what happens inside ClassGlance, from enrolling a student to marking a whole class present from one photo. For setup and deployment, see the [README](../README.md).
+This page explains what happens inside ClassGlance, from enrolling a student to marking a whole class present from one photo. For setup, see the [README](../README.md); for hosting, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## 1. The big picture
 
@@ -21,13 +21,52 @@ sequenceDiagram
     API-->>F: boxes, names and scores to draw on the video
 ```
 
-There are three roles:
+There are three roles.
 
-| Role | Can do |
+### Admin (`/admin`)
+
+- **Students** – add, edit and delete students; enrol faces automatically with the camera (it takes 5 good photos by itself), from 3–5 uploaded photos or in bulk from a ZIP; import from CSV/Excel. Each student gets a login automatically.
+- **Sections** – manage `Year - Branch - Section` records; import from CSV/Excel.
+- **Faculty** – create or import faculty logins (the username is filled in from the name; every teacher starts with the same first password and must change it at the first login), assign them to sections, reset passwords.
+- **Analytics** – attendance rates per section and subject, with a list of students below the threshold.
+- **Timetable** – weekly slots per section, subject and faculty; imports check the times and refuse clashes.
+- **Audit log** – who did what and when, filterable by action, text and date.
+
+### Faculty (`/faculty`)
+
+- **Live session** – pick the section and subject (today's timetable slots are one click away), start the webcam, and watch names appear as faces are recognised. Optional liveness check.
+- **Session summary** – switch between Present and Absent lists, change any student's status by hand, and complete the session (absentees can be e-mailed).
+- **Past sessions** – every session's log, exportable to CSV or Excel.
+- **Requests** – approve or reject students' leave and correction requests.
+
+### Student (`/student`)
+
+- Overall attendance percentage against the 75% target, classes attended and total classes.
+- Attendance by subject, and a history filterable by date, status and subject.
+- **Request leave** (any day) or a **correction** (past classes only), with a reason, and follow its status. A leave is never counted as a class; it excuses the student from the classes held that day, and an excused class counts as attended.
+
+The pages work on phones too, so students can check their attendance anywhere.
+
+### Workflow
+
+```
+Admin:    import sections → import faculty → import students → enrol faces
+          → import timetable
+Faculty:  log in → pick today's class → start camera → review Present/Absent
+          → complete session (absentees e-mailed) → export report
+Student:  log in → check attendance → request leave or a correction
+Faculty:  approve or reject requests
+```
+
+### The live demo
+
+The landing and sign-in pages have one-click demo buttons. Changes are blocked, and the demo accounts see only the demo class. The demo data can be moved to today's date with a [daily refresh](DEPLOYMENT.md#live-demo-optional).
+
+| Click | You'll see |
 |---|---|
-| **Admin** | Create sections, faculty and students; enrol student faces; reset passwords |
-| **Faculty** | Run attendance sessions, see session logs, download CSV/Excel reports |
-| **Student** | See their own attendance history |
+| **Admin** | students, sections, faculty, timetable, analytics and the audit log |
+| **Faculty** | the live session screen and **Try on sample class photo**, which runs the real face recognition on a sample photo, lists the students it would mark Present and saves nothing; past sessions and leave requests |
+| **Student** | overall attendance against the 75% target, a per-subject breakdown, attendance history and leave/correction requests |
 
 ## 2. Enrolling a student
 
@@ -111,7 +150,9 @@ Locally the app uses a SQLite file. When `DATABASE_URL` is set (for example a fr
 
 ## 8. Security
 
-- **Login:** a JWT token valid for 30 minutes, sent by Axios on every request.
+The full access table is in [API.md](API.md#access-control).
+
+- **Login:** a JWT token valid for 30 minutes (one day for the demo), sent by Axios on every request.
 - **Guessing limits:** 10 wrong passwords per account and network address block sign-in for 15 minutes. A reset code stops working after 5 wrong tries, and an account gets at most 5 codes an hour.
 - **Roles:** checked on the server for every route. Attendance sessions, logs and reports are Faculty/Admin only, and a student can only read their own history.
 - **Passwords:** only hashes are stored. A forgotten password is reset with a code sent to the account's registered e-mail, never by username alone. An admin can also reset it, and the user must then change it at next login.
@@ -159,3 +200,68 @@ On that older set, a simulation with only half the class enrolled marked about 1
 - Use a 1080p camera, and place it so back-row faces are at least about 50 px wide. Take extra frames for the back rows.
 - Take 2–3 frames per class. Each student is logged only once, so extra frames only fill gaps.
 - If you see wrong matches, raise `FACE_MATCH_THRESHOLD` (for example to 0.45). If too many faces stay Unknown, improve the enrolment photos before lowering it.
+
+## 11. Project structure
+
+```
+backend/                       # the API: Python, FastAPI, SQLAlchemy and OpenCV face recognition
+├── app/
+│   ├── main.py                # FastAPI app, CORS, routers, /health
+│   ├── api/                   # auth, users, sections, students, attendance, timetable,
+│   │                          # audit, demo; deps.py checks roles and section access
+│   ├── core/                  # config (.env, hosted-secret checks), database, security (JWT, hashing)
+│   ├── models/                # SQLAlchemy models
+│   ├── schemas/               # Pydantic request/response schemas
+│   ├── services/              # face_recognition, embeddings (matching), attempt_limit, liveness,
+│   │                          # spreadsheet, audit, email
+│   ├── ml_models/             # YuNet + SFace ONNX models
+│   ├── demo/                  # demo seed and sample class photo
+│   └── create_initial_data.py # tables + first admin
+├── api/index.py               # entry point for the live API on Vercel
+├── alembic/                   # database migrations
+├── scripts/evaluate_faces.py  # accuracy check on the photos in test/
+└── tests/                     # pytest suite
+frontend/src/                  # React frontend (Vite, Material UI)
+├── App.jsx                    # routes (dashboards load on demand), role-protected pages
+├── api/                       # axios client with JWT, read-only demo handling
+├── context/AuthContext.jsx    # multi-role and demo sessions
+├── pages/                     # Landing, Login, Privacy, AdminDashboard, FacultyDashboard, StudentDashboard
+├── features/                  # tabs and dialogs per role (admin, faculty, student)
+├── components/                # layout (Navbar, PageHeader), common, PrivateRoute
+├── hooks/usePageTitle.js      # per-page browser titles
+├── assets/fonts/              # Inter and IBM Plex Mono (woff2) with their licences
+├── styles/                    # theme, global styles, font setup
+└── utils/                     # sessionManager, csvDownload, dateRange, fonts and other helpers
+samples/                       # example import files for every upload
+tests/e2e/                     # Playwright end-to-end, responsive, security and accessibility tests;
+                               # start-backend.mjs runs a throwaway local database
+test/                          # group photos for the accuracy check
+render.yaml                    # Blueprint for running the backend on Render instead
+```
+
+Other frontend commands: `npm run preview` serves the production build that `npm run build` puts in `dist/`.
+
+Backend tests use an in-memory SQLite database. Most stub the face service; `test_face_service.py` runs the real models on a photo from `test/`. The accuracy check is `python scripts/evaluate_faces.py`, run from `backend/`.
+
+## 12. Latest changes (24 December 2026)
+
+- An approved leave is no longer counted as a class, so it cannot change anyone else's percentage.
+- Teachers get only the students of their own sections, and students cannot open the student list.
+- The demo's sample photo lists the students with roll number, Present and score, marked as a preview.
+- Filters work as soon as you choose them; **Reset** clears them.
+- Every form marks its required fields, shows the error under the field and keeps what was typed.
+- Opening a menu or dialog no longer hides the scroll bar or moves the page.
+- Browser tests with real admin, teacher and student logins and a test camera.
+- Demo accounts see only the demo class, and a demo login ends when its tab is closed.
+- A Privacy page, and a preview card when the link is shared.
+- The camera takes the 5 enrolment photos by itself and checks each one.
+- New accounts must change their first password before they can do anything else.
+- Login and reset-code guessing limits.
+- One attendance row per student and session, enforced by the database.
+- Face data stored as plain numbers instead of pickle.
+- The teacher confirms faces the app is not sure about.
+- All photos are AI-made and all sample names and roll numbers are made up.
+- Fonts are served from the site itself, so the page does not move while loading.
+- Landing page in simpler words, bigger demo buttons, day/month/year dates, and an API docs link that follows the backend address.
+
+**Next:** test live sessions in a real classroom with a webcam.

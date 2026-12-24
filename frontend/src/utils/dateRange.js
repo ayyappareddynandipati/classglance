@@ -16,3 +16,7 @@ export const getLast30DaysRange = () => {
         end_date: formatLocalDate(end),
     };
 };
+
+/** The message for a start date after the end date, or '' when the range is fine. */
+export const dateRangeError = ({ start_date, end_date }) =>
+    start_date && end_date && start_date > end_date ? 'The start date must be on or before the end date.' : '';

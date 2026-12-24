@@ -16,9 +16,11 @@ import {
     TableHead,
     TableRow,
     TextField,
+    Typography,
 } from '@mui/material';
 import { Download, NotificationsActive, Search as SearchIcon } from '@mui/icons-material';
 import EmptyState from './EmptyState';
+import { DEFAULT_THRESHOLD, isValidThreshold } from '../../utils/formRules';
 
 /** Shared Attendance Analytics tab used by both Admin and Faculty dashboards. */
 const AnalyticsView = ({
@@ -29,7 +31,6 @@ const AnalyticsView = ({
     setAnalyticsSectionId,
     analyticsThreshold,
     setAnalyticsThreshold,
-    fetchAnalytics,
     downloadAnalyticsCsv = null,
     downloadRegisterExcel,
     handleSendLowAttendanceAlerts,
@@ -54,6 +55,7 @@ const AnalyticsView = ({
     }, [analyticsData.students, searchQuery, statusFilter]);
 
     const hasLocalFilter = Boolean(searchQuery || statusFilter);
+    const thresholdOk = isValidThreshold(analyticsThreshold);
 
     return (
         <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
@@ -75,10 +77,7 @@ const AnalyticsView = ({
                             notched={allowAllSections}
                             value={analyticsSectionId}
                             label="Section"
-                            onChange={(e) => {
-                                setAnalyticsSectionId(e.target.value);
-                                fetchAnalytics(e.target.value, analyticsThreshold);
-                            }}
+                            onChange={(e) => setAnalyticsSectionId(e.target.value)}
                         >
                             {allowAllSections && <MenuItem value="">All Sections</MenuItem>}
                             {sections.map((section) => (
@@ -93,16 +92,16 @@ const AnalyticsView = ({
                         type="number"
                         size="small"
                         sx={{ width: 120 }}
+                        inputProps={{ min: 1, max: 100 }}
+                        error={!thresholdOk}
                         value={analyticsThreshold}
-                        onChange={(e) => setAnalyticsThreshold(Number(e.target.value) || 75)}
+                        onChange={(e) => setAnalyticsThreshold(e.target.value)}
                     />
-                    <Button
-                        variant="outlined"
-                        size="small"
-                        onClick={() => fetchAnalytics(analyticsSectionId, analyticsThreshold)}
-                    >
-                        Refresh
-                    </Button>
+                    {!thresholdOk && (
+                        <Typography role="alert" variant="body2" color="error">
+                            Enter a number from 1 to 100
+                        </Typography>
+                    )}
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                     {downloadAnalyticsCsv && (
@@ -128,7 +127,7 @@ const AnalyticsView = ({
                         color="warning"
                         startIcon={<NotificationsActive sx={{ fontSize: 18 }} />}
                         onClick={handleSendLowAttendanceAlerts}
-                        disabled={!analyticsSectionId || isSendingAlerts}
+                        disabled={!analyticsSectionId || !thresholdOk || isSendingAlerts}
                     >
                         {isSendingAlerts ? 'Sending...' : 'Send Low-Attendance Alerts'}
                     </Button>
@@ -164,18 +163,18 @@ const AnalyticsView = ({
                         <MenuItem value="on_track">On Track</MenuItem>
                     </Select>
                 </FormControl>
-                {hasLocalFilter && (
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => {
-                            setSearchQuery('');
-                            setStatusFilter('');
-                        }}
-                    >
-                        Reset
-                    </Button>
-                )}
+                <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('');
+                        setAnalyticsThreshold(DEFAULT_THRESHOLD);
+                        setAnalyticsSectionId(allowAllSections ? '' : (sections[0]?.id ?? ''));
+                    }}
+                >
+                    Reset
+                </Button>
             </Box>
 
             {filteredStudents.length === 0 ? (

@@ -18,7 +18,9 @@ import {
     TextField,
 } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
+import DateRangeFields from '../../components/common/DateRangeFields';
 import EmptyState from '../../components/common/EmptyState';
+import { formatSession } from '../../utils/formatDateTime';
 
 const AUDIT_ACTIONS = [
     { value: 'manual_attendance_override', label: 'Manual Attendance Override' },
@@ -61,6 +63,10 @@ const formatAuditDetails = (details) => {
     if (legacyMatch) {
         return `Status: ${legacyMatch[2]} · Session: ${formatAuditDateTime(legacyMatch[1])}`;
     }
+    const request = details.match(/^session=(\S+)\s+type=(\S+)$/);
+    if (request) {
+        return `Type: ${request[2]} · Session: ${formatSession(request[1])}`;
+    }
     if (details === 'force_first_login=True') {
         return 'Temporary password (change required on next login)';
     }
@@ -73,7 +79,7 @@ const formatAuditDetails = (details) => {
     });
 };
 
-const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters, fetchAuditLogs }) => (
+const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters }) => (
     <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
         <Box
             sx={{
@@ -91,11 +97,7 @@ const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters, fetchAuditLogs 
                     notched
                     value={auditFilters.action}
                     label="Action"
-                    onChange={(e) => {
-                        const next = { ...auditFilters, action: e.target.value };
-                        setAuditFilters(next);
-                        fetchAuditLogs(next);
-                    }}
+                    onChange={(e) => setAuditFilters({ ...auditFilters, action: e.target.value })}
                 >
                     <MenuItem value="">All Actions</MenuItem>
                     {AUDIT_ACTIONS.map((item) => (
@@ -113,9 +115,6 @@ const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters, fetchAuditLogs 
                 sx={{ minWidth: 220 }}
                 value={auditFilters.search}
                 onChange={(e) => setAuditFilters({ ...auditFilters, search: e.target.value })}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') fetchAuditLogs(auditFilters);
-                }}
                 InputProps={{
                     startAdornment: (
                         <InputAdornment position="start">
@@ -125,34 +124,11 @@ const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters, fetchAuditLogs 
                 }}
             />
 
-            <TextField
-                label="Start Date"
-                type="date"
-                size="small"
-                InputLabelProps={{ shrink: true }}
-                value={auditFilters.start_date}
-                onChange={(e) => setAuditFilters({ ...auditFilters, start_date: e.target.value })}
-            />
+            <DateRangeFields filters={auditFilters} onChange={setAuditFilters} />
 
-            <TextField
-                label="End Date"
-                type="date"
-                size="small"
-                InputLabelProps={{ shrink: true }}
-                value={auditFilters.end_date}
-                onChange={(e) => setAuditFilters({ ...auditFilters, end_date: e.target.value })}
-            />
-
-            <Button variant="contained" onClick={() => fetchAuditLogs(auditFilters)}>
-                Apply
-            </Button>
             <Button
                 variant="outlined"
-                onClick={() => {
-                    const cleared = { action: '', search: '', start_date: '', end_date: '' };
-                    setAuditFilters(cleared);
-                    fetchAuditLogs(cleared);
-                }}
+                onClick={() => setAuditFilters({ action: '', search: '', start_date: '', end_date: '' })}
             >
                 Reset
             </Button>

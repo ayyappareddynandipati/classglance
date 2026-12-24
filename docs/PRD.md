@@ -74,7 +74,7 @@ Project Title: ClassGlance – Attendance System Using Face Recognition with Mul
     Access to attendance data shall be restricted based on user roles.
 
 15. Deployment Strategy
-    The system can run locally or be hosted on free tiers: frontend on Vercel, backend on Render, database on Neon PostgreSQL.
+    The system can run locally or be hosted on free tiers: frontend and API on Vercel, database on Neon PostgreSQL.
     The lightweight models keep the backend within a 512 MB free hosting instance.
     The system shall be packaged to allow future migration to cloud infrastructure if required.
 

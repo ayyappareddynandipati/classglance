@@ -9,6 +9,7 @@ import Loader from './components/common/Loader';
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const FacultyDashboard = lazy(() => import('./pages/FacultyDashboard'));
+const Privacy = lazy(() => import('./pages/Privacy'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function App() {
@@ -19,6 +20,7 @@ function App() {
                     <Routes>
                         <Route path="/" element={<Landing />} />
                         <Route path="/login" element={<Login />} />
+                        <Route path="/privacy" element={<Privacy />} />
 
                         <Route element={<PrivateRoute roles={['admin']} />}>
                             <Route path="/admin" element={<AdminDashboard />} />

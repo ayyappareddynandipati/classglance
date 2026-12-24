@@ -1,13 +1,15 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..api import deps
 from ..core.database import get_db
-from ..models.models import Section, User
+from ..models.models import AttendanceSession, Section, User
 from ..schemas.sections import SectionCreate, SectionResponse, SectionUpdate
 from ..services.audit import record_audit
+from ..services.form_checks import required
 from ..services.spreadsheet import cell_str, read_uploaded_spreadsheet
 
 router = APIRouter()
@@ -19,12 +21,12 @@ def _resolve_section_fields(
     branch: Optional[str],
     section_code: Optional[str],
 ) -> tuple[str, str, Optional[str], Optional[str]]:
-    clean_year = (academic_year or "").strip()
+    clean_year = required(academic_year, "Year is required")
     clean_branch = (branch or "").strip() or None
     clean_code = (section_code or "").strip() or None
     explicit_name = (name or "").strip()
 
-    if clean_branch and clean_code and clean_year:
+    if clean_branch and clean_code:
         resolved_name = explicit_name or f"{clean_year} - {clean_branch} - {clean_code}"
     else:
         resolved_name = explicit_name
@@ -35,6 +37,13 @@ def _resolve_section_fields(
             detail="Provide section name, or year + branch + section code",
         )
     return resolved_name, clean_year, clean_branch, clean_code
+
+
+def _refuse_used_name(db: Session, name: str, section_id: Optional[int] = None) -> None:
+    """"cse - a" and "CSE - A" count as the same name. `section_id` is the section being edited."""
+    same_name = db.query(Section.id).filter(func.lower(Section.name) == name.lower(), Section.id != (section_id or 0))
+    if same_name.first():
+        raise HTTPException(status_code=400, detail="Section with this name already exists")
 
 
 def _serialize_section(section: Section) -> SectionResponse:
@@ -60,9 +69,7 @@ def create_section(
         section.branch,
         section.section_code,
     )
-    existing = db.query(Section).filter(Section.name == resolved_name).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Section with this name already exists")
+    _refuse_used_name(db, resolved_name)
 
     db_section = Section(
         name=resolved_name,
@@ -159,7 +166,7 @@ def list_sections(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    """List sections (faculty see only their assigned sections when configured)."""
+    """List sections: faculty see their assigned ones, students their own, admins all."""
     query = db.query(Section)
     assigned = deps.get_faculty_assigned_section_ids(db, current_user)
     if assigned is not None:
@@ -201,10 +208,7 @@ def update_section(
         section_update.section_code,
     )
 
-    if resolved_name != section.name:
-        existing = db.query(Section).filter(Section.name == resolved_name).first()
-        if existing:
-            raise HTTPException(status_code=400, detail="Section with this name already exists")
+    _refuse_used_name(db, resolved_name, section.id)
 
     section.name = resolved_name
     section.academic_year = year
@@ -232,6 +236,8 @@ def delete_section(
             detail=f"Cannot delete section with {len(section.students)} students. Reassign students first.",
         )
 
+    # Past classes stay in the reports; Postgres refuses the delete while they still point at the section.
+    db.query(AttendanceSession).filter(AttendanceSession.section_id == section.id).update({"section_id": None})
     db.delete(section)
     db.commit()
     return {"message": "Section deleted successfully"}

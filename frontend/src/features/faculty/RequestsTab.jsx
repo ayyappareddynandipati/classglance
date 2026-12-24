@@ -20,10 +20,18 @@ import {
 } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
 import EmptyState from '../../components/common/EmptyState';
+import { formatSession } from '../../utils/formatDateTime';
 
 const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [savingId, setSavingId] = useState(null);
+
+    const review = async (id, status) => {
+        setSavingId(id);
+        await handleReviewRequest(id, status);
+        setSavingId(null);
+    };
 
     const filteredRequests = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -86,18 +94,16 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                             <MenuItem value="Rejected">Rejected</MenuItem>
                         </Select>
                     </FormControl>
-                    {hasActiveFilter && (
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={() => {
-                                setSearchQuery('');
-                                setStatusFilter('');
-                            }}
-                        >
-                            Reset
-                        </Button>
-                    )}
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('');
+                        }}
+                    >
+                        Reset
+                    </Button>
                     <Button variant="outlined" size="small" onClick={fetchRequests}>
                         Refresh
                     </Button>
@@ -135,7 +141,7 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                                     </TableCell>
                                     <TableCell>{req.section_name}</TableCell>
                                     <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
-                                        {req.session_id.split('T')[0]}
+                                        {formatSession(req.session_id)}
                                         {req.subject ? ` · ${req.subject}` : ''}
                                     </TableCell>
                                     <TableCell sx={{ textTransform: 'capitalize' }}>{req.request_type}</TableCell>
@@ -161,7 +167,8 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                                                     size="small"
                                                     variant="contained"
                                                     color="success"
-                                                    onClick={() => handleReviewRequest(req.id, 'Approved')}
+                                                    disabled={savingId !== null}
+                                                    onClick={() => review(req.id, 'Approved')}
                                                 >
                                                     Approve
                                                 </Button>
@@ -169,7 +176,8 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                                                     size="small"
                                                     variant="outlined"
                                                     color="error"
-                                                    onClick={() => handleReviewRequest(req.id, 'Rejected')}
+                                                    disabled={savingId !== null}
+                                                    onClick={() => review(req.id, 'Rejected')}
                                                 >
                                                     Reject
                                                 </Button>

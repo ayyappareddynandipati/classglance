@@ -158,6 +158,39 @@ test.describe('SEO basics', () => {
         });
     }
 
+    test('SEO: link preview has its tags and a 1200x630 image under 500 KB', async ({ page, request }) => {
+        await page.goto('/');
+        const meta = (key: string) => page.locator(`meta[property="${key}"], meta[name="${key}"]`);
+        const description =
+            'ClassGlance takes classroom attendance from one class photo or a live webcam using face recognition. Try the free read-only demo, no sign-up needed.';
+        const image = 'https://classglance.vercel.app/og-image.png';
+        for (const [key, value] of Object.entries({
+            description,
+            author: 'Ayyappa Reddy Nandipati',
+            'og:type': 'website',
+            'og:url': 'https://classglance.vercel.app/',
+            'og:site_name': 'ClassGlance',
+            'og:title': /ClassGlance/,
+            'og:description': description,
+            'og:image': image,
+            'og:image:width': '1200',
+            'og:image:height': '630',
+            'og:image:alt': /.+/,
+            'twitter:card': 'summary_large_image',
+            'twitter:title': /ClassGlance/,
+            'twitter:description': description,
+            'twitter:image': image,
+        })) {
+            await expect(meta(key), key).toHaveAttribute('content', value);
+        }
+
+        const res = await request.get('/og-image.png');
+        expect(res.headers()['content-type']).toBe('image/png');
+        const png = await res.body();
+        expect(png.length).toBeLessThan(500 * 1024);
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    });
+
     test('SEO: landing and login have different titles', async ({ page }) => {
         await page.goto('/');
         const a = await page.title();

@@ -2,9 +2,12 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import api from '../api/axios';
 import {
     clearAllAuthStorage,
+    clearDemoStorage,
     clearStoredActiveRole,
+    getRealSessions,
     getStoredActiveRole,
     getStoredSessions,
+    isDemoTab,
     setLegacyActiveSession,
     setStoredActiveRole,
     setStoredSessions,
@@ -50,13 +53,22 @@ export const AuthProvider = ({ children }) => {
         return nextRole;
     };
 
+    /** End the demo in this tab and go back to the real login, if there is one. */
+    const exitDemo = () => {
+        clearDemoStorage();
+        applySessionState(getRealSessions(), getStoredActiveRole());
+    };
+
     useEffect(() => {
         const storedSessions = getStoredSessions();
-        const storedRole = getStoredActiveRole();
-        // Restore saved sessions from localStorage once on mount
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        applySessionState(storedSessions, storedRole);
+        if (isDemoTab() && Object.keys(storedSessions).length === 0) {
+            exitDemo(); // the demo login has expired
+        } else {
+            // Restore this tab's demo login, or the saved real logins, once on mount
+            applySessionState(storedSessions, getStoredActiveRole());
+        }
         setLoading(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const login = async (username, password) => {
@@ -69,8 +81,12 @@ export const AuthProvider = ({ children }) => {
             const response = await api.post('/auth/token', formData);
             const { access_token, role, first_login, full_name } = response.data;
 
+            // A real sign-in ends the demo in this tab; the demo logins are never mixed with real ones.
+            const wasDemo = isDemoTab() || Boolean(user?.readOnly);
+            if (wasDemo) clearDemoStorage();
+
             const nextSessions = {
-                ...sessions,
+                ...(wasDemo ? getRealSessions() : sessions),
                 [role]: {
                     token: access_token,
                     username: normalizedUsername,
@@ -91,6 +107,10 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logout = (roleToLogout = null) => {
+        if (user?.readOnly) {
+            exitDemo();
+            return null;
+        }
         const targetRole = roleToLogout || user?.role;
         if (!targetRole) {
             clearAllAuthStorage();
@@ -107,6 +127,10 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logoutAll = () => {
+        if (user?.readOnly) {
+            exitDemo();
+            return;
+        }
         clearAllAuthStorage();
         setSessions({});
         setUser(null);
@@ -153,6 +177,7 @@ export const AuthProvider = ({ children }) => {
                 logoutAll,
                 switchRole,
                 enterDemo,
+                exitDemo,
                 hasRoleSession,
                 loggedInRoles,
                 sessions,

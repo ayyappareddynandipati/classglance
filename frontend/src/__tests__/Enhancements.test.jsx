@@ -68,7 +68,7 @@ describe('Enhanced Dashboards', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
         expect(screen.getByText(/Set a new password for/i)).toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'TempPass123!' } });
+        fireEvent.change(screen.getByLabelText('New Password *'), { target: { value: 'TempPass123!' } });
         fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
 
         await waitFor(() =>
@@ -111,7 +111,9 @@ describe('Enhanced Dashboards', () => {
         await waitFor(() => expect(screen.getByRole('tab', { name: /past sessions/i })).toBeInTheDocument());
         fireEvent.click(screen.getByRole('tab', { name: /past sessions/i }));
 
-        await waitFor(() => expect(screen.getByText('2026-12-19T09:00:00Z')).toBeInTheDocument());
+        // A readable session name instead of the stored code
+        await waitFor(() => expect(screen.getAllByText(/^19\/12\/2026, /).length).toBeGreaterThan(0));
+        expect(screen.queryByText('2026-12-19T09:00:00Z')).not.toBeInTheDocument();
         expect(screen.getByText('18 / 20')).toBeInTheDocument();
 
         // Single-section faculty defaults Past Sessions to that section and last 30 days
@@ -127,7 +129,7 @@ describe('Enhanced Dashboards', () => {
         );
     });
 
-    it('StudentDashboard passes date filters when Apply is clicked', async () => {
+    it('StudentDashboard passes date filters as soon as they are chosen', async () => {
         useAuth.mockReturnValue({ user: { username: 'CS24201', role: 'student' }, logoutAll: vi.fn() });
         api.get.mockResolvedValue({ data: [] });
 
@@ -148,7 +150,6 @@ describe('Enhanced Dashboards', () => {
 
         fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-01-01' } });
         fireEvent.change(screen.getByLabelText('End Date'), { target: { value: '2026-01-31' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
         await waitFor(() =>
             expect(api.get).toHaveBeenCalledWith('/attendance/my-logs', {
@@ -259,9 +260,9 @@ describe('Enhanced Dashboards', () => {
             }),
         );
 
-        await waitFor(() => expect(screen.getByLabelText('6-digit OTP')).toBeInTheDocument());
-        fireEvent.change(screen.getByLabelText('6-digit OTP'), { target: { value: '123456' } });
-        fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'NewPass123!' } });
+        await waitFor(() => expect(screen.getByLabelText('6-digit OTP *')).toBeInTheDocument());
+        fireEvent.change(screen.getByLabelText('6-digit OTP *'), { target: { value: '123456' } });
+        fireEvent.change(screen.getByLabelText('New Password *'), { target: { value: 'NewPass123!' } });
         fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
 
         await waitFor(() =>
@@ -439,7 +440,6 @@ describe('Enhanced Dashboards', () => {
         fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'prof' } });
         fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-12-01' } });
         fireEvent.change(screen.getByLabelText('End Date'), { target: { value: '2026-12-19' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
         await waitFor(() =>
             expect(api.get).toHaveBeenCalledWith('/audit-logs/', {
@@ -624,8 +624,9 @@ describe('Enhanced Dashboards', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: /Try on sample class photo/i }));
 
-        expect(await screen.findByText(/Preview only — nothing was saved/i)).toBeInTheDocument();
-        expect(screen.getByText(/Aarav Sharma/)).toBeInTheDocument();
+        expect(await screen.findByText(/^Preview: .* Nothing was saved\.$/)).toBeInTheDocument();
+        expect(screen.getByText('Aarav Sharma')).toBeInTheDocument();
+        expect(screen.getByText('Unknown face')).toBeInTheDocument();
         expect(fetchMock).toHaveBeenCalledWith('/demo/class-photo.jpg');
         const [url, body] = api.post.mock.calls.find(([u]) => u === '/attendance/demo-preview');
         expect(url).toBe('/attendance/demo-preview');
@@ -898,16 +899,7 @@ describe('Enhanced Dashboards', () => {
                     { id: 11, username: 'prof_mehta', full_name: 'Prof. Priya Mehta' },
                 ]}
                 timetableSlots={slots}
-                newSlot={{
-                    section_id: '',
-                    faculty_id: '',
-                    subject: '',
-                    day_of_week: 'Monday',
-                    start_time: '09:00',
-                    end_time: '10:00',
-                }}
-                setNewSlot={vi.fn()}
-                handleCreateTimetableSlot={vi.fn()}
+                onSlotCreated={vi.fn()}
                 handleDeleteTimetableSlot={vi.fn()}
                 onOpenImport={vi.fn()}
             />,
@@ -1069,11 +1061,11 @@ describe('Enhanced Dashboards', () => {
             expect(api.get).toHaveBeenCalledWith('/attendance/my-sessions', { params: { date: '2026-12-19' } }),
         );
 
-        fireEvent.mouseDown(screen.getByText('Select a class on this date'));
+        fireEvent.mouseDown(screen.getByText('Whole day (every class)'));
         fireEvent.click(screen.getByRole('option', { name: /Data Structures/i }));
         expect(screen.getByLabelText('Subject (Optional)')).toHaveValue('Data Structures');
 
-        fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Medical appointment' } });
+        fireEvent.change(screen.getByLabelText('Reason *'), { target: { value: 'Medical appointment' } });
         fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
 
         await waitFor(() =>

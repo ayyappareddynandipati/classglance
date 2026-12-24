@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, inspect
 
 from alembic import command
 from app.api import attendance, auth, students
-from app.models.models import AttendanceLog, Embedding, Section, Student
+from app.models.models import AttendanceLog, Embedding, Section, Student, now_ist
 from app.services.embeddings import encode_embedding
 from tests.conftest import first_sign_in, login
 
@@ -529,11 +529,12 @@ def test_timetable_requests_summary_and_audit(client, admin_headers):
     visible_slots = client.get("/timetable/", headers=fac_headers).json()
     assert [s["subject"] for s in visible_slots] == ["CS301"]
 
-    # Student submits leave request; faculty approves -> Excused log + subject summary
+    # Student submits leave request; faculty approves -> no class yet, then Excused in the class held that day
+    leave_day = now_ist().strftime("%Y-%m-%d")
     stu_headers = first_sign_in(client, "R920", "R920")
     req_res = client.post(
         "/attendance/requests",
-        json={"session_id": "2026-12-19", "subject": "CS301", "request_type": "leave", "reason": "Medical"},
+        json={"session_id": leave_day, "subject": "CS301", "request_type": "leave", "reason": "Medical"},
         headers=stu_headers,
     )
     assert req_res.status_code == 200
@@ -541,6 +542,14 @@ def test_timetable_requests_summary_and_audit(client, admin_headers):
 
     approve = client.put(f"/attendance/requests/{req_id}", json={"status": "Approved"}, headers=fac_headers)
     assert approve.status_code == 200
+    assert client.get("/attendance/my-summary", headers=stu_headers).json() == []
+
+    held = client.post(
+        f"/attendance/session/{leave_day}T03:30:00.000Z/complete",
+        data={"section_id": sec_a, "subject": "CS301"},
+        headers=fac_headers,
+    )
+    assert held.json()["absent_students"] == []
 
     summary = client.get("/attendance/my-summary", headers=stu_headers).json()
     assert summary[0]["subject"] == "CS301"

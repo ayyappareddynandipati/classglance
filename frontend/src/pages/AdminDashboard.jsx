@@ -68,7 +68,13 @@ import { DEFAULT_FACULTY_PASSWORD } from '../utils/facultyLogin';
 import AutoFaceCapture from '../features/admin/AutoFaceCapture';
 import BulkImportDialog from '../features/admin/BulkImportDialog';
 import { downloadCsvText } from '../utils/csvDownload';
+import StudentFormDialog from '../features/admin/StudentFormDialog';
+import SectionFormDialog from '../features/admin/SectionFormDialog';
+import ResetPasswordDialog from '../features/admin/ResetPasswordDialog';
+import { alertError } from '../utils/apiError';
 import { getLast30DaysRange } from '../utils/dateRange';
+import { DEFAULT_THRESHOLD, isValidThreshold } from '../utils/formRules';
+import useAutoLoad from '../hooks/useAutoLoad';
 import usePageTitle from '../hooks/usePageTitle';
 
 const BULK_IMPORT_META = {
@@ -104,12 +110,6 @@ const BULK_IMPORT_META = {
     },
 };
 
-const buildSectionDisplayName = (year, branch, sectionCode) =>
-    [year, branch, sectionCode]
-        .map((part) => (part || '').trim())
-        .filter(Boolean)
-        .join(' - ');
-
 const AdminDashboard = () => {
     usePageTitle('Admin dashboard');
     const [tabValue, setTabValue] = useState(0);
@@ -121,10 +121,7 @@ const AdminDashboard = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [studentSectionFilter, setStudentSectionFilter] = useState('');
     const [studentStatusFilter, setStudentStatusFilter] = useState('');
-    const [open, setOpen] = useState(false);
-    const [editStudentOpen, setEditStudentOpen] = useState(false);
-    const [newStudent, setNewStudent] = useState({ name: '', roll_number: '', email: '', section_id: '' });
-    const [editStudent, setEditStudent] = useState({ id: null, name: '', roll_number: '', email: '', section_id: '' });
+    const [studentForm, setStudentForm] = useState(null); // {} = add, a student = edit, null = closed
     const [enrollOpen, setEnrollOpen] = useState(false);
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [files, setFiles] = useState([]);
@@ -136,16 +133,7 @@ const AdminDashboard = () => {
     const [sectionSearchQuery, setSectionSearchQuery] = useState('');
     const [sectionYearFilter, setSectionYearFilter] = useState('');
     const [sectionBranchFilter, setSectionBranchFilter] = useState('');
-    const [sectionOpen, setSectionOpen] = useState(false);
-    const [editSectionOpen, setEditSectionOpen] = useState(false);
-    const [newSection, setNewSection] = useState({ name: '', academic_year: '', branch: '', section_code: '' });
-    const [editSection, setEditSection] = useState({
-        id: null,
-        name: '',
-        academic_year: '',
-        branch: '',
-        section_code: '',
-    });
+    const [sectionForm, setSectionForm] = useState(null); // {} = add, a section = edit, null = closed
 
     // Faculty state
     const [faculty, setFaculty] = useState([]);
@@ -156,6 +144,7 @@ const AdminDashboard = () => {
     const [takenUsernames, setTakenUsernames] = useState([]);
     const [assignSectionsOpen, setAssignSectionsOpen] = useState(false);
     const [assignTarget, setAssignTarget] = useState({ id: null, username: '', section_ids: [] });
+    const [isAssigning, setIsAssigning] = useState(false);
 
     // Bulk import state
     const [bulkImportTarget, setBulkImportTarget] = useState(null);
@@ -173,7 +162,7 @@ const AdminDashboard = () => {
     // Analytics state
     const [analyticsData, setAnalyticsData] = useState({ threshold: 75, students: [], defaulters_count: 0 });
     const [analyticsSectionId, setAnalyticsSectionId] = useState('');
-    const [analyticsThreshold, setAnalyticsThreshold] = useState(75);
+    const [analyticsThreshold, setAnalyticsThreshold] = useState(DEFAULT_THRESHOLD);
     const [isSendingAlerts, setIsSendingAlerts] = useState(false);
 
     // Bulk ZIP face enrolment state
@@ -185,14 +174,6 @@ const AdminDashboard = () => {
 
     // Timetable state
     const [timetableSlots, setTimetableSlots] = useState([]);
-    const [newSlot, setNewSlot] = useState({
-        section_id: '',
-        faculty_id: '',
-        subject: '',
-        day_of_week: 'Monday',
-        start_time: '09:00',
-        end_time: '10:00',
-    });
 
     // Audit Log state
     const [auditLogs, setAuditLogs] = useState([]);
@@ -203,9 +184,7 @@ const AdminDashboard = () => {
     }));
 
     // Password reset state
-    const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
-    const [resetTarget, setResetTarget] = useState({ userId: null, label: '' });
-    const [resetForm, setResetForm] = useState({ new_password: '', force_first_login: true });
+    const [resetTarget, setResetTarget] = useState(null); // { userId, label } while the dialog is open
 
     // Section Student View state
     const [viewStudentsDialogOpen, setViewStudentsDialogOpen] = useState(false);
@@ -306,58 +285,15 @@ const AdminDashboard = () => {
     const [credentialsDialog, setCredentialsDialog] = useState(false);
     const [studentCredentials, setStudentCredentials] = useState(null);
 
-    const handleCreateStudent = async () => {
-        if (!newStudent.section_id) {
-            alert('Please select a section');
-            return;
-        }
-        const formData = new FormData();
-        formData.append('name', newStudent.name);
-        formData.append('roll_number', newStudent.roll_number);
-        formData.append('email', newStudent.email || '');
-        formData.append('section_id', newStudent.section_id);
-        try {
-            const response = await api.post('/students/', formData);
-            setOpen(false);
-            setNewStudent({ name: '', roll_number: '', section_id: '' });
-
-            // Show credentials dialog
-            setStudentCredentials(response.data);
+    const handleStudentSaved = (data, isNew) => {
+        setStudentForm(null);
+        if (isNew) {
+            setStudentCredentials(data);
             setCredentialsDialog(true);
-
-            fetchStudents();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to create student');
-        }
-    };
-
-    const openEditStudentDialog = (student) => {
-        setEditStudent({
-            id: student.id,
-            name: student.name,
-            roll_number: student.roll_number,
-            email: student.email || '',
-            section_id: student.section_id,
-        });
-        setEditStudentOpen(true);
-    };
-
-    const handleUpdateStudent = async () => {
-        const formData = new FormData();
-        formData.append('name', editStudent.name);
-        formData.append('roll_number', editStudent.roll_number);
-        formData.append('email', editStudent.email || '');
-        formData.append('section_id', editStudent.section_id);
-
-        try {
-            await api.put(`/students/${editStudent.id}`, formData);
-            setEditStudentOpen(false);
-            setEditStudent({ id: null, name: '', roll_number: '', email: '', section_id: '' });
+        } else {
             alert('Student updated successfully');
-            fetchStudents();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to update student');
         }
+        fetchStudents();
     };
 
     const handleEnroll = async () => {
@@ -405,7 +341,7 @@ const AdminDashboard = () => {
                 setEnrollMode('auto');
             }
         } catch (error) {
-            alert(error.response?.data?.detail || 'Enrollment failed');
+            alertError(error, 'Enrollment failed');
         } finally {
             setIsEnrolling(false);
         }
@@ -421,7 +357,7 @@ const AdminDashboard = () => {
             setEnrollResults([]);
             fetchStudents();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to clear face data');
+            alertError(error, 'Failed to clear face data');
         } finally {
             setIsEnrolling(false);
         }
@@ -463,7 +399,7 @@ const AdminDashboard = () => {
             if (bulkImportTarget === 'faculty') fetchFaculty();
             if (bulkImportTarget === 'timetable') fetchTimetable();
         } catch (error) {
-            alert(error.response?.data?.detail || meta.errorMessage);
+            alertError(error, meta.errorMessage);
         } finally {
             setIsImporting(false);
         }
@@ -503,20 +439,24 @@ const AdminDashboard = () => {
             link.click();
             link.remove();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to download Excel template');
+            alertError(error, 'Failed to download Excel template');
         }
     };
 
-    const fetchAnalytics = async (secId = analyticsSectionId, thresh = analyticsThreshold) => {
+    const fetchAnalytics = async (params, isLatest) => {
         try {
-            const params = { threshold: thresh };
-            if (secId) params.section_id = secId;
             const res = await api.get('/attendance/analytics', { params });
-            setAnalyticsData(res.data);
+            if (isLatest()) setAnalyticsData(res.data);
         } catch (err) {
             console.error('Failed to fetch analytics', err);
         }
     };
+    useAutoLoad({
+        active: tabValue === 3 && isValidThreshold(analyticsThreshold),
+        filters: { threshold: Number(analyticsThreshold), section_id: analyticsSectionId || undefined },
+        typed: 'threshold',
+        load: fetchAnalytics,
+    });
 
     const handleSendLowAttendanceAlerts = async () => {
         if (!analyticsSectionId) {
@@ -531,7 +471,7 @@ const AdminDashboard = () => {
             });
             alert(res.data?.message || 'Alerts sent');
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to send alerts');
+            alertError(error, 'Failed to send alerts');
         } finally {
             setIsSendingAlerts(false);
         }
@@ -582,7 +522,7 @@ const AdminDashboard = () => {
             link.click();
             link.remove();
         } catch (error) {
-            alert(error.response?.data?.detail || 'No sessions found to export');
+            alertError(error, 'No sessions found to export');
         }
     };
 
@@ -600,7 +540,7 @@ const AdminDashboard = () => {
             setZipResult(res.data);
             fetchStudents();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Bulk ZIP enrolment failed');
+            alertError(error, 'Bulk ZIP enrolment failed');
         } finally {
             setIsZipEnrolling(false);
         }
@@ -615,37 +555,16 @@ const AdminDashboard = () => {
         }
     };
 
-    const handleCreateTimetableSlot = async () => {
-        if (!newSlot.section_id || !newSlot.subject.trim()) {
-            alert('Section and subject are required');
-            return;
-        }
-        try {
-            await api.post('/timetable/', {
-                section_id: Number(newSlot.section_id),
-                faculty_id: newSlot.faculty_id ? Number(newSlot.faculty_id) : null,
-                subject: newSlot.subject.trim(),
-                day_of_week: newSlot.day_of_week,
-                start_time: newSlot.start_time,
-                end_time: newSlot.end_time,
-            });
-            setNewSlot({ ...newSlot, subject: '' });
-            fetchTimetable();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to add timetable slot');
-        }
-    };
-
     const handleDeleteTimetableSlot = async (slotId) => {
         try {
             await api.delete(`/timetable/${slotId}`);
             fetchTimetable();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to delete slot');
+            alertError(error, 'Failed to delete slot');
         }
     };
 
-    const fetchAuditLogs = async (filters = auditFilters) => {
+    const fetchAuditLogs = async (filters, isLatest) => {
         try {
             const params = {};
             if (filters.action) params.action = filters.action;
@@ -653,11 +572,12 @@ const AdminDashboard = () => {
             if (filters.start_date) params.start_date = filters.start_date;
             if (filters.end_date) params.end_date = filters.end_date;
             const res = await api.get('/audit-logs/', { params });
-            setAuditLogs(res.data || []);
+            if (isLatest()) setAuditLogs(res.data || []);
         } catch (error) {
             console.error('Failed to fetch audit logs', error);
         }
     };
+    useAutoLoad({ active: tabValue === 5, filters: auditFilters, typed: 'search', load: fetchAuditLogs });
 
     const captureImage = () => {
         if (webcamRef.current) {
@@ -672,62 +592,27 @@ const AdminDashboard = () => {
         setCapturedImages(capturedImages.filter((_, i) => i !== index));
     };
 
-    const handleCreateSection = async () => {
-        try {
-            await api.post('/sections/', newSection);
-            setSectionOpen(false);
-            setNewSection({ name: '', academic_year: '', branch: '', section_code: '' });
-            fetchSections();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to create section');
-        }
-    };
-
-    const handleUpdateSection = async () => {
-        try {
-            await api.put(`/sections/${editSection.id}`, {
-                name: editSection.name,
-                academic_year: editSection.academic_year,
-                branch: editSection.branch || null,
-                section_code: editSection.section_code || null,
-            });
-            setEditSectionOpen(false);
-            setEditSection({ id: null, name: '', academic_year: '', branch: '', section_code: '' });
-            fetchSections();
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to update section');
-        }
-    };
-
     const handleDeleteSection = async (sectionId) => {
         if (!window.confirm('Are you sure you want to delete this section?')) return;
         try {
             await api.delete(`/sections/${sectionId}`);
             fetchSections();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to delete section');
+            alertError(error, 'Failed to delete section');
         }
     };
 
-    const openEditDialog = (section) => {
-        setEditSection({
-            id: section.id,
-            name: section.name,
-            academic_year: section.academic_year,
-            branch: section.branch || '',
-            section_code: section.section_code || '',
-        });
-        setEditSectionOpen(true);
-    };
-
     const handleDeleteStudent = async (studentId) => {
-        if (!window.confirm('Are you sure you want to delete this student? This action cannot be undone.')) return;
+        if (!window.confirm('Are you sure you want to delete this student? This action cannot be undone.'))
+            return false;
         try {
             await api.delete(`/students/${studentId}`);
             alert('Student deleted successfully');
             fetchStudents();
+            return true;
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to delete student');
+            alertError(error, 'Failed to delete student');
+            return false;
         }
     };
 
@@ -741,6 +626,7 @@ const AdminDashboard = () => {
     };
 
     const handleSaveFacultySections = async () => {
+        setIsAssigning(true);
         try {
             await api.put(`/users/${assignTarget.id}/sections`, {
                 section_ids: assignTarget.section_ids || [],
@@ -748,30 +634,9 @@ const AdminDashboard = () => {
             setAssignSectionsOpen(false);
             fetchFaculty();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to update faculty sections');
-        }
-    };
-
-    const openResetPasswordDialog = (userId, label) => {
-        setResetTarget({ userId, label });
-        setResetForm({ new_password: '', force_first_login: true });
-        setResetPasswordOpen(true);
-    };
-
-    const handleResetPassword = async () => {
-        if (!resetForm.new_password) {
-            alert('Please enter a new password');
-            return;
-        }
-        try {
-            await api.post(`/users/${resetTarget.userId}/reset-password`, {
-                new_password: resetForm.new_password,
-                force_first_login: resetForm.force_first_login,
-            });
-            setResetPasswordOpen(false);
-            alert(`Password reset successfully for ${resetTarget.label}`);
-        } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to reset password');
+            alertError(error, 'Failed to update faculty sections');
+        } finally {
+            setIsAssigning(false);
         }
     };
 
@@ -782,7 +647,7 @@ const AdminDashboard = () => {
             alert('Faculty deleted successfully');
             fetchFaculty();
         } catch (error) {
-            alert(error.response?.data?.detail || 'Failed to delete faculty');
+            alertError(error, 'Failed to delete faculty');
         }
     };
 
@@ -879,9 +744,7 @@ const AdminDashboard = () => {
                         value={tabValue}
                         onChange={(e, newValue) => {
                             setTabValue(newValue);
-                            if (newValue === 3) fetchAnalytics();
                             if (newValue === 4) fetchTimetable();
-                            if (newValue === 5) fetchAuditLogs();
                         }}
                         variant="scrollable"
                         scrollButtons="auto"
@@ -965,6 +828,17 @@ const AdminDashboard = () => {
                                         <MenuItem value="pending">Pending</MenuItem>
                                     </Select>
                                 </FormControl>
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => {
+                                        setSearchQuery('');
+                                        setStudentSectionFilter('');
+                                        setStudentStatusFilter('');
+                                    }}
+                                >
+                                    Reset
+                                </Button>
                             </Box>
                             <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                                 <Button
@@ -988,7 +862,7 @@ const AdminDashboard = () => {
                                 <Button
                                     variant="contained"
                                     startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-                                    onClick={() => setOpen(true)}
+                                    onClick={() => setStudentForm({})}
                                 >
                                     Add Student
                                 </Button>
@@ -1000,7 +874,11 @@ const AdminDashboard = () => {
                                 title="No students found"
                                 description="Get started by adding your first student"
                                 action={
-                                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>
+                                    <Button
+                                        variant="contained"
+                                        startIcon={<AddIcon />}
+                                        onClick={() => setStudentForm({})}
+                                    >
                                         Add Student
                                     </Button>
                                 }
@@ -1051,7 +929,7 @@ const AdminDashboard = () => {
                                                         <IconButton
                                                             size="small"
                                                             color="primary"
-                                                            onClick={() => openEditStudentDialog(student)}
+                                                            onClick={() => setStudentForm(student)}
                                                         >
                                                             <EditIcon />
                                                         </IconButton>
@@ -1062,10 +940,10 @@ const AdminDashboard = () => {
                                                                 size="small"
                                                                 color="warning"
                                                                 onClick={() =>
-                                                                    openResetPasswordDialog(
-                                                                        student.user_id,
-                                                                        `${student.name} (${student.roll_number})`,
-                                                                    )
+                                                                    setResetTarget({
+                                                                        userId: student.user_id,
+                                                                        label: `${student.name} (${student.roll_number})`,
+                                                                    })
                                                                 }
                                                             >
                                                                 <LockReset />
@@ -1159,6 +1037,17 @@ const AdminDashboard = () => {
                                         ))}
                                     </Select>
                                 </FormControl>
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => {
+                                        setSectionSearchQuery('');
+                                        setSectionYearFilter('');
+                                        setSectionBranchFilter('');
+                                    }}
+                                >
+                                    Reset
+                                </Button>
                             </Box>
                             <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                                 <Button
@@ -1171,7 +1060,7 @@ const AdminDashboard = () => {
                                 <Button
                                     variant="contained"
                                     startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-                                    onClick={() => setSectionOpen(true)}
+                                    onClick={() => setSectionForm({})}
                                 >
                                     Add Section
                                 </Button>
@@ -1187,7 +1076,7 @@ const AdminDashboard = () => {
                                     <Button
                                         variant="contained"
                                         startIcon={<AddIcon />}
-                                        onClick={() => setSectionOpen(true)}
+                                        onClick={() => setSectionForm({})}
                                     >
                                         Add Section
                                     </Button>
@@ -1228,7 +1117,7 @@ const AdminDashboard = () => {
                                                         <IconButton
                                                             size="small"
                                                             color="primary"
-                                                            onClick={() => openEditDialog(section)}
+                                                            onClick={() => setSectionForm(section)}
                                                         >
                                                             <EditIcon />
                                                         </IconButton>
@@ -1301,6 +1190,16 @@ const AdminDashboard = () => {
                                         ))}
                                     </Select>
                                 </FormControl>
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => {
+                                        setFacultySearchQuery('');
+                                        setFacultySectionFilter('');
+                                    }}
+                                >
+                                    Reset
+                                </Button>
                             </Box>
                             <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                                 <Button
@@ -1396,7 +1295,7 @@ const AdminDashboard = () => {
                                                             size="small"
                                                             color="warning"
                                                             onClick={() =>
-                                                                openResetPasswordDialog(fac.id, fac.username)
+                                                                setResetTarget({ userId: fac.id, label: fac.username })
                                                             }
                                                         >
                                                             <LockReset />
@@ -1430,7 +1329,6 @@ const AdminDashboard = () => {
                         setAnalyticsSectionId={setAnalyticsSectionId}
                         analyticsThreshold={analyticsThreshold}
                         setAnalyticsThreshold={setAnalyticsThreshold}
-                        fetchAnalytics={fetchAnalytics}
                         downloadAnalyticsCsv={downloadAnalyticsCsv}
                         downloadRegisterExcel={downloadRegisterExcel}
                         handleSendLowAttendanceAlerts={handleSendLowAttendanceAlerts}
@@ -1444,9 +1342,7 @@ const AdminDashboard = () => {
                         sections={sections}
                         faculty={faculty}
                         timetableSlots={timetableSlots}
-                        newSlot={newSlot}
-                        setNewSlot={setNewSlot}
-                        handleCreateTimetableSlot={handleCreateTimetableSlot}
+                        onSlotCreated={fetchTimetable}
                         handleDeleteTimetableSlot={handleDeleteTimetableSlot}
                         onOpenImport={() => openBulkImport('timetable')}
                     />
@@ -1454,12 +1350,7 @@ const AdminDashboard = () => {
 
                 {/* Audit Log Tab */}
                 {tabValue === 5 && (
-                    <AuditLogTab
-                        auditLogs={auditLogs}
-                        auditFilters={auditFilters}
-                        setAuditFilters={setAuditFilters}
-                        fetchAuditLogs={fetchAuditLogs}
-                    />
+                    <AuditLogTab auditLogs={auditLogs} auditFilters={auditFilters} setAuditFilters={setAuditFilters} />
                 )}
             </Container>
 
@@ -1609,103 +1500,12 @@ const AdminDashboard = () => {
                 }
             />
 
-            {/* Create Student Dialog */}
-            <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Add New Student</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-                        <TextField
-                            label="Student Name"
-                            fullWidth
-                            value={newStudent.name}
-                            onChange={(e) => setNewStudent({ ...newStudent, name: e.target.value })}
-                        />
-                        <TextField
-                            label="Roll Number"
-                            fullWidth
-                            value={newStudent.roll_number}
-                            onChange={(e) => setNewStudent({ ...newStudent, roll_number: e.target.value })}
-                        />
-                        <TextField
-                            label="Email Address"
-                            type="email"
-                            fullWidth
-                            value={newStudent.email}
-                            onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })}
-                        />
-                        <FormControl fullWidth>
-                            <InputLabel id="admin-section-label-2">Section</InputLabel>
-                            <Select
-                                labelId="admin-section-label-2"
-                                value={newStudent.section_id}
-                                label="Section"
-                                onChange={(e) => setNewStudent({ ...newStudent, section_id: e.target.value })}
-                            >
-                                {sections.map((section) => (
-                                    <MenuItem key={section.id} value={section.id}>
-                                        {section.name}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleCreateStudent}>
-                        Create Student
-                    </Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Edit Student Dialog */}
-            <Dialog open={editStudentOpen} onClose={() => setEditStudentOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Edit Student</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-                        <TextField
-                            label="Student Name"
-                            fullWidth
-                            value={editStudent.name}
-                            onChange={(e) => setEditStudent({ ...editStudent, name: e.target.value })}
-                        />
-                        <TextField
-                            label="Roll Number"
-                            fullWidth
-                            value={editStudent.roll_number}
-                            onChange={(e) => setEditStudent({ ...editStudent, roll_number: e.target.value })}
-                        />
-                        <TextField
-                            label="Email Address"
-                            type="email"
-                            fullWidth
-                            value={editStudent.email}
-                            onChange={(e) => setEditStudent({ ...editStudent, email: e.target.value })}
-                        />
-                        <FormControl fullWidth>
-                            <InputLabel id="admin-section-label-3">Section</InputLabel>
-                            <Select
-                                labelId="admin-section-label-3"
-                                value={editStudent.section_id}
-                                label="Section"
-                                onChange={(e) => setEditStudent({ ...editStudent, section_id: e.target.value })}
-                            >
-                                {sections.map((section) => (
-                                    <MenuItem key={section.id} value={section.id}>
-                                        {section.name}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setEditStudentOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleUpdateStudent}>
-                        Save Changes
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <StudentFormDialog
+                student={studentForm}
+                sections={sections}
+                onClose={() => setStudentForm(null)}
+                onSaved={handleStudentSaved}
+            />
 
             {/* Enroll Dialog */}
             <Dialog
@@ -1937,202 +1737,22 @@ const AdminDashboard = () => {
                 </DialogContent>
                 <DialogActions sx={{ p: 2.5 }}>
                     <Button onClick={() => setAssignSectionsOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleSaveFacultySections}>
+                    <Button variant="contained" onClick={handleSaveFacultySections} disabled={isAssigning}>
                         Save Assignments
                     </Button>
                 </DialogActions>
             </Dialog>
 
-            {/* Reset Password Dialog */}
-            <Dialog open={resetPasswordOpen} onClose={() => setResetPasswordOpen(false)} maxWidth="xs" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Reset Password</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                        <Typography variant="body2" color="text.secondary">
-                            Set a new password for <strong>{resetTarget.label}</strong>.
-                        </Typography>
-                        <TextField
-                            label="New Password"
-                            type="password"
-                            fullWidth
-                            value={resetForm.new_password}
-                            onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })}
-                        />
-                        <FormControlLabel
-                            control={
-                                <Checkbox
-                                    checked={resetForm.force_first_login}
-                                    onChange={(e) =>
-                                        setResetForm({ ...resetForm, force_first_login: e.target.checked })
-                                    }
-                                />
-                            }
-                            label="Require password change on next login"
-                        />
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setResetPasswordOpen(false)}>Cancel</Button>
-                    <Button variant="contained" color="warning" onClick={handleResetPassword}>
-                        Reset Password
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <ResetPasswordDialog target={resetTarget} onClose={() => setResetTarget(null)} />
 
-            {/* Create Section Dialog */}
-            <Dialog open={sectionOpen} onClose={() => setSectionOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Add New Section</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.5 }}>
-                            <TextField
-                                label="Year"
-                                placeholder="e.g. 3rd Year"
-                                fullWidth
-                                value={newSection.academic_year}
-                                onChange={(e) => {
-                                    const academic_year = e.target.value;
-                                    setNewSection({
-                                        ...newSection,
-                                        academic_year,
-                                        name: buildSectionDisplayName(
-                                            academic_year,
-                                            newSection.branch,
-                                            newSection.section_code,
-                                        ),
-                                    });
-                                }}
-                            />
-                            <TextField
-                                label="Branch"
-                                placeholder="e.g. CSE"
-                                fullWidth
-                                value={newSection.branch}
-                                onChange={(e) => {
-                                    const branch = e.target.value;
-                                    setNewSection({
-                                        ...newSection,
-                                        branch,
-                                        name: buildSectionDisplayName(
-                                            newSection.academic_year,
-                                            branch,
-                                            newSection.section_code,
-                                        ),
-                                    });
-                                }}
-                            />
-                            <TextField
-                                label="Section"
-                                placeholder="e.g. A"
-                                fullWidth
-                                value={newSection.section_code}
-                                onChange={(e) => {
-                                    const section_code = e.target.value;
-                                    setNewSection({
-                                        ...newSection,
-                                        section_code,
-                                        name: buildSectionDisplayName(
-                                            newSection.academic_year,
-                                            newSection.branch,
-                                            section_code,
-                                        ),
-                                    });
-                                }}
-                            />
-                        </Box>
-                        <TextField
-                            label="Combined Section Name"
-                            placeholder="e.g. 3rd Year - CSE - A"
-                            fullWidth
-                            value={newSection.name}
-                            onChange={(e) => setNewSection({ ...newSection, name: e.target.value })}
-                        />
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setSectionOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleCreateSection}>
-                        Create Section
-                    </Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Edit Section Dialog */}
-            <Dialog open={editSectionOpen} onClose={() => setEditSectionOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Edit Section</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.5 }}>
-                            <TextField
-                                label="Year"
-                                fullWidth
-                                value={editSection.academic_year}
-                                onChange={(e) => {
-                                    const academic_year = e.target.value;
-                                    setEditSection({
-                                        ...editSection,
-                                        academic_year,
-                                        name:
-                                            buildSectionDisplayName(
-                                                academic_year,
-                                                editSection.branch,
-                                                editSection.section_code,
-                                            ) || editSection.name,
-                                    });
-                                }}
-                            />
-                            <TextField
-                                label="Branch"
-                                fullWidth
-                                value={editSection.branch}
-                                onChange={(e) => {
-                                    const branch = e.target.value;
-                                    setEditSection({
-                                        ...editSection,
-                                        branch,
-                                        name:
-                                            buildSectionDisplayName(
-                                                editSection.academic_year,
-                                                branch,
-                                                editSection.section_code,
-                                            ) || editSection.name,
-                                    });
-                                }}
-                            />
-                            <TextField
-                                label="Section"
-                                fullWidth
-                                value={editSection.section_code}
-                                onChange={(e) => {
-                                    const section_code = e.target.value;
-                                    setEditSection({
-                                        ...editSection,
-                                        section_code,
-                                        name:
-                                            buildSectionDisplayName(
-                                                editSection.academic_year,
-                                                editSection.branch,
-                                                section_code,
-                                            ) || editSection.name,
-                                    });
-                                }}
-                            />
-                        </Box>
-                        <TextField
-                            label="Combined Section Name"
-                            fullWidth
-                            value={editSection.name}
-                            onChange={(e) => setEditSection({ ...editSection, name: e.target.value })}
-                        />
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setEditSectionOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleUpdateSection}>
-                        Update Section
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <SectionFormDialog
+                section={sectionForm}
+                onClose={() => setSectionForm(null)}
+                onSaved={() => {
+                    setSectionForm(null);
+                    fetchSections();
+                }}
+            />
 
             {/* View Students in Section Dialog */}
             <Dialog
@@ -2178,12 +1798,8 @@ const AdminDashboard = () => {
                                                     <IconButton
                                                         size="small"
                                                         color="error"
-                                                        onClick={() => {
-                                                            if (
-                                                                window.confirm('Delete this student from the section?')
-                                                            ) {
-                                                                handleDeleteStudent(student.id);
-                                                                // Update the local list to reflect deletion immediately
+                                                        onClick={async () => {
+                                                            if (await handleDeleteStudent(student.id)) {
                                                                 setViewStudentsList((prev) =>
                                                                     prev.filter((s) => s.id !== student.id),
                                                                 );

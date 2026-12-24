@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+    Alert,
     Box,
     Button,
     FormControl,
@@ -18,20 +19,69 @@ import {
     TextField,
 } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, Search as SearchIcon, UploadFile } from '@mui/icons-material';
+import api from '../../api/axios';
 import EmptyState from '../../components/common/EmptyState';
+import SelectField from '../../components/common/SelectField';
+import useFormSave from '../../hooks/useFormSave';
+import { required } from '../../utils/formRules';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const EMPTY_SLOT = {
+    section_id: '',
+    faculty_id: '',
+    subject: '',
+    day_of_week: 'Monday',
+    start_time: '09:00',
+    end_time: '10:00',
+};
+const RULES = {
+    section_id: required('Choose a section'),
+    subject: required('Subject is required'),
+    start_time: required('Enter the start time'),
+    end_time: (end, { start_time }) => {
+        if (!end) return 'Enter the end time';
+        return start_time && end <= start_time ? 'The end time must be after the start time' : '';
+    },
+};
 
 const TimetableTab = ({
     sections,
     faculty,
     timetableSlots,
-    newSlot,
-    setNewSlot,
-    handleCreateTimetableSlot,
+    onSlotCreated,
     handleDeleteTimetableSlot,
     onOpenImport,
 }) => {
+    const [newSlot, setNewSlot] = useState(EMPTY_SLOT);
+    const { errors, saving, save, fieldProps, clearError } = useFormSave(RULES);
+
+    const bind = (field) => ({
+        size: 'small',
+        value: newSlot[field],
+        onChange: (e) => {
+            setNewSlot({ ...newSlot, [field]: e.target.value });
+            clearError(field, 'form', ...(field === 'start_time' ? ['end_time'] : []));
+        },
+        ...fieldProps(field),
+    });
+
+    const addSlot = () =>
+        save(
+            newSlot,
+            async () => {
+                await api.post('/timetable/', {
+                    ...newSlot,
+                    section_id: Number(newSlot.section_id),
+                    faculty_id: newSlot.faculty_id ? Number(newSlot.faculty_id) : null,
+                    subject: newSlot.subject.trim(),
+                });
+                setNewSlot({ ...newSlot, subject: '' });
+                onSlotCreated();
+            },
+            'Failed to add the timetable slot',
+        );
+
     const [searchQuery, setSearchQuery] = useState('');
     const [sectionFilter, setSectionFilter] = useState('');
     const [dayFilter, setDayFilter] = useState('');
@@ -63,83 +113,60 @@ const TimetableTab = ({
                     Import CSV / Excel
                 </Button>
             </Box>
+            {errors.form && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                    {errors.form}
+                </Alert>
+            )}
             <Box
                 sx={{
                     display: 'grid',
                     gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)', lg: 'repeat(6, 1fr)' },
                     gap: 1.5,
                     mb: 3,
-                    alignItems: 'center',
+                    alignItems: 'start',
                 }}
             >
-                <FormControl size="small">
-                    <InputLabel>Section</InputLabel>
-                    <Select
-                        value={newSlot.section_id}
-                        label="Section"
-                        onChange={(e) => setNewSlot({ ...newSlot, section_id: e.target.value })}
-                    >
-                        {sections.map((section) => (
-                            <MenuItem key={section.id} value={section.id}>
-                                {section.name}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-                <FormControl size="small">
-                    <InputLabel>Faculty</InputLabel>
-                    <Select
-                        value={newSlot.faculty_id}
-                        label="Faculty"
-                        onChange={(e) => setNewSlot({ ...newSlot, faculty_id: e.target.value })}
-                    >
-                        <MenuItem value="">Any Faculty</MenuItem>
-                        {faculty.map((fac) => (
-                            <MenuItem key={fac.id} value={fac.id}>
-                                {fac.username}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-                <TextField
-                    label="Subject"
-                    size="small"
-                    value={newSlot.subject}
-                    onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })}
-                />
-                <FormControl size="small">
-                    <InputLabel>Day</InputLabel>
-                    <Select
-                        value={newSlot.day_of_week}
-                        label="Day"
-                        onChange={(e) => setNewSlot({ ...newSlot, day_of_week: e.target.value })}
-                    >
-                        {DAYS.map((day) => (
-                            <MenuItem key={day} value={day}>
-                                {day}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
+                <SelectField label="Section" required {...bind('section_id')}>
+                    {sections.map((section) => (
+                        <MenuItem key={section.id} value={section.id}>
+                            {section.name}
+                        </MenuItem>
+                    ))}
+                </SelectField>
+                <SelectField label="Faculty" {...bind('faculty_id')}>
+                    <MenuItem value="">Any Faculty</MenuItem>
+                    {faculty.map((fac) => (
+                        <MenuItem key={fac.id} value={fac.id}>
+                            {fac.username}
+                        </MenuItem>
+                    ))}
+                </SelectField>
+                <TextField label="Subject" required {...bind('subject')} />
+                <SelectField label="Day" required {...bind('day_of_week')}>
+                    {DAYS.map((day) => (
+                        <MenuItem key={day} value={day}>
+                            {day}
+                        </MenuItem>
+                    ))}
+                </SelectField>
                 <Box sx={{ display: 'flex', gap: 1 }}>
                     <TextField
                         label="Start"
                         type="time"
-                        size="small"
+                        required
                         InputLabelProps={{ shrink: true }}
-                        value={newSlot.start_time}
-                        onChange={(e) => setNewSlot({ ...newSlot, start_time: e.target.value })}
+                        {...bind('start_time')}
                     />
                     <TextField
                         label="End"
                         type="time"
-                        size="small"
+                        required
                         InputLabelProps={{ shrink: true }}
-                        value={newSlot.end_time}
-                        onChange={(e) => setNewSlot({ ...newSlot, end_time: e.target.value })}
+                        {...bind('end_time')}
                     />
                 </Box>
-                <Button variant="contained" startIcon={<AddIcon />} onClick={handleCreateTimetableSlot}>
+                <Button variant="contained" startIcon={<AddIcon />} onClick={addSlot} disabled={saving}>
                     Add Slot
                 </Button>
             </Box>
@@ -219,20 +246,18 @@ const TimetableTab = ({
                         ))}
                     </Select>
                 </FormControl>
-                {hasActiveFilter && (
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => {
-                            setSearchQuery('');
-                            setSectionFilter('');
-                            setDayFilter('');
-                            setFacultyFilter('');
-                        }}
-                    >
-                        Reset
-                    </Button>
-                )}
+                <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                        setSearchQuery('');
+                        setSectionFilter('');
+                        setDayFilter('');
+                        setFacultyFilter('');
+                    }}
+                >
+                    Reset
+                </Button>
             </Box>
 
             {filteredSlots.length === 0 ? (
