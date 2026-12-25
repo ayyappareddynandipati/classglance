@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { API, ADMIN, PAGES, demoSessions, expectNotBlank, loginAsAdmin, useDemo, watch } from './helpers';
 
 // Known, expected noise: a deliberate 401 from the wrong-password test and mocked failures.
@@ -28,7 +28,7 @@ test.describe('Pages and navigation', () => {
     test('landing: every link resolves (anchors exist, routes answer 200)', async ({ page, request }) => {
         await page.goto('/');
         await expectNotBlank(page);
-        const hrefs = await page.$$eval('a[href]', (as) => [...new Set(as.map((a) => a.getAttribute('href')!))]);
+        const hrefs = await page.$$eval('a[href]', (as) => [...new Set(as.map((a) => a.getAttribute('href')))]);
         expect(hrefs.length).toBeGreaterThan(0);
         for (const href of hrefs) {
             if (href.startsWith('#')) {
@@ -41,7 +41,10 @@ test.describe('Pages and navigation', () => {
 
     test('@core landing: "Sign in" goes to the login page', async ({ page }) => {
         await page.goto('/');
-        await page.getByRole('link', { name: /sign in/i }).first().click();
+        await page
+            .getByRole('link', { name: /sign in/i })
+            .first()
+            .click();
         await expect(page).toHaveURL(/\/login$/);
     });
 
@@ -79,12 +82,12 @@ test.describe('Login form and auth', () => {
         await page.goto('/login');
         await page.getByRole('button', { name: /^sign in$/i }).click();
         await expect(page).toHaveURL(/\/login$/);
-        const missing = await page.getByLabel('Username').evaluate((el: HTMLInputElement) => el.validity.valueMissing);
+        const missing = await page.getByLabel('Username').evaluate((el) => el.validity.valueMissing);
         expect(missing, 'username must be marked required').toBe(true);
     });
 
     test('very long and special-character input is handled without crashing', async ({ page }) => {
-        const errors: string[] = [];
+        const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('/login');
         await page.getByLabel('Username').fill('ü😀\'"<>&%;--' + 'x'.repeat(5000));
@@ -136,21 +139,24 @@ test.describe('Login form and auth', () => {
     });
 
     test('forgot-password: an invalid email is not sent to the server', async ({ page }) => {
-        const sent: string[] = [];
+        const sent = [];
         page.on('request', (r) => r.url().includes('/auth/request-otp') && sent.push(r.postData() || ''));
         await page.goto('/login');
         await page.getByRole('button', { name: 'Forgot Password?' }).click();
         const dialog = page.getByRole('dialog');
         await dialog.getByLabel('Username').fill('admin');
         await dialog.getByLabel('Registered Email').fill('not-an-email');
-        await dialog.getByRole('button', { name: /send|request|otp/i }).first().click();
+        await dialog
+            .getByRole('button', { name: /send|request|otp/i })
+            .first()
+            .click();
         await page.waitForTimeout(1500);
         expect(sent, 'invalid email should be caught before calling the API').toEqual([]);
     });
 });
 
 test.describe('Live demo', () => {
-    for (const role of ['Admin', 'Faculty', 'Student'] as const) {
+    for (const role of ['Admin', 'Faculty', 'Student']) {
         test(`@core demo button opens the ${role} dashboard in read-only mode`, async ({ page, browserName }) => {
             const w = watch(page, `${role} demo`, browserName);
             await page.goto('/');
@@ -242,7 +248,7 @@ test.describe('Live demo', () => {
     });
 
     test('demo student: leave/correction modal needs a reason, saves nothing, and Esc closes it', async ({ page }) => {
-        const sent: string[] = [];
+        const sent = [];
         page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/attendance/requests') && sent.push(r.url()));
         await useDemo(page, 'student');
         await page.goto('/student');
@@ -263,7 +269,7 @@ test.describe('Live demo', () => {
 });
 
 test.describe('Demo login and real login', () => {
-    const startDemo = async (page: Page, role: string) => {
+    const startDemo = async (page, role) => {
         await page.getByRole('button', { name: new RegExp(`^${role}`) }).click();
         await expect(page).toHaveURL(new RegExp(`/${role.toLowerCase()}$`), { timeout: 30_000 });
         await expect(page.getByLabel('Read-only demo banner')).toBeVisible();
@@ -385,7 +391,7 @@ test.describe('Error and empty states', () => {
     });
 
     test('API 500 on the admin dashboard does not crash the page', async ({ page }) => {
-        const errors: string[] = [];
+        const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await useDemo(page, 'admin');
         await page.route(`${API}/**`, (r) =>
@@ -401,9 +407,7 @@ test.describe('Error and empty states', () => {
     });
 
     test('API 500 on login shows a generic error', async ({ page }) => {
-        await page.route('**/auth/token', (r) =>
-            r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"qa-mock"}' }),
-        );
+        await page.route('**/auth/token', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"qa-mock"}' }));
         await page.goto('/login');
         await page.getByLabel('Username').fill(ADMIN.username);
         await page.getByLabel(/^Password/).fill(ADMIN.password);

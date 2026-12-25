@@ -8,9 +8,9 @@ for (const p of PAGES) {
         await page.goto(p.path);
         await expectNotBlank(page);
         const items = await page.evaluate(() => {
-            const vis = (el: Element) => !!(el as HTMLElement).offsetParent || getComputedStyle(el).position === 'fixed';
-            const name = (el: Element) =>
-                (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.getAttribute('placeholder') || '')
+            const vis = (el) => !!el.offsetParent || getComputedStyle(el).position === 'fixed';
+            const name = (el) =>
+                (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || '')
                     .trim()
                     .replace(/\s+/g, ' ')
                     .slice(0, 40);

@@ -1,12 +1,11 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 export const API = 'http://127.0.0.1:8010';
 export const ADMIN = { username: 'admin', password: 'qa-admin-pass' };
 
-export type Role = 'admin' | 'faculty' | 'student';
-export const PAGES: { name: string; path: string; role?: Role }[] = [
+export const PAGES = [
     { name: 'Landing', path: '/' },
     { name: 'Login', path: '/login' },
     { name: 'Privacy', path: '/privacy' },
@@ -30,15 +29,15 @@ export const LANDSCAPE = [
 ];
 
 /** Append one finding to test-results/qa-data/<kind>.jsonl; make-report.mjs turns these into tables. */
-export function record(kind: string, data: Record<string, unknown>) {
+export function record(kind, data) {
     const dir = path.join(process.cwd(), 'test-results', 'qa-data');
     mkdirSync(dir, { recursive: true });
     appendFileSync(path.join(dir, `${kind}.jsonl`), JSON.stringify(data) + '\n');
 }
 
 /** Collect console errors/warnings, page errors, failed requests and 4xx/5xx responses for a page. */
-export function watch(page: Page, pageName: string, browser: string) {
-    const issues: { type: string; message: string }[] = [];
+export function watch(page, pageName, browser) {
+    const issues = [];
     page.on('console', (msg) => {
         if (msg.type() === 'error' || msg.type() === 'warning') {
             issues.push({ type: `console.${msg.type()}`, message: msg.text().slice(0, 300) });
@@ -56,7 +55,7 @@ export function watch(page: Page, pageName: string, browser: string) {
     });
     return {
         issues,
-        flush(expected: RegExp[] = []) {
+        flush(expected = []) {
             for (const i of issues) {
                 if (!expected.some((re) => re.test(i.message))) record('console', { page: pageName, browser, ...i });
             }
@@ -64,27 +63,27 @@ export function watch(page: Page, pageName: string, browser: string) {
     };
 }
 
-let cached: Record<string, any> | null = null;
-export async function demoSessions(request: APIRequestContext) {
+let cached = null;
+export async function demoSessions(request) {
     if (!cached) {
         const res = await request.post(`${API}/auth/demo-login`);
         cached = (await res.json()).sessions;
     }
-    return cached!;
+    return cached;
 }
 
 /** Sign in to the read-only demo as `role` without clicking (same storage the app writes). */
-export async function useDemo(page: Page, role: Role) {
+export async function useDemo(page, role) {
     const sessions = await demoSessions(page.request);
-    const stored: Record<string, unknown> = {};
+    const stored = {};
     for (const [r, s] of Object.entries(sessions)) {
         stored[r] = { token: s.access_token, username: s.username, full_name: s.full_name, role: r, first_login: false, readOnly: true };
     }
     await page.addInitScript(
         ([data, active]) => {
             if (!sessionStorage.getItem('qa-seeded')) {
-                sessionStorage.setItem('auth_sessions_v1', data as string);
-                sessionStorage.setItem('active_role_v1', active as string);
+                sessionStorage.setItem('auth_sessions_v1', data);
+                sessionStorage.setItem('active_role_v1', active);
                 sessionStorage.setItem('qa-seeded', '1');
             }
         },
@@ -92,7 +91,7 @@ export async function useDemo(page: Page, role: Role) {
     );
 }
 
-export async function loginAsAdmin(page: Page) {
+export async function loginAsAdmin(page) {
     await page.goto('/login');
     await page.getByLabel('Username').fill(ADMIN.username);
     await page.getByLabel(/^Password/).fill(ADMIN.password);
@@ -101,7 +100,7 @@ export async function loginAsAdmin(page: Page) {
 }
 
 /** Sign in with a real login; with `newPassword`, also make the first-login password change. */
-export async function signIn(page: Page, username: string, password: string, newPassword?: string): Promise<void> {
+export async function signIn(page, username, password, newPassword) {
     await page.goto('/login');
     await page.getByLabel('Username').fill(username);
     await page.getByLabel(/^Password/).fill(password);
@@ -118,15 +117,15 @@ export async function signIn(page: Page, username: string, password: string, new
     await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
 }
 
-export const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
-export const row = (page: Page | Locator, text: string) => page.getByRole('row').filter({ hasText: text });
-export const pick = async (page: Page, box: Locator, option: string | RegExp) => {
+export const tab = (page, name) => page.getByRole('tab', { name }).click();
+export const row = (page, text) => page.getByRole('row').filter({ hasText: text });
+export const pick = async (page, box, option) => {
     await box.click();
     await page.getByRole('option', { name: option }).first().click();
 };
 /** Accept every question and message, and remember the texts. */
-export const acceptDialogs = (page: Page) => {
-    const seen: string[] = [];
+export const acceptDialogs = (page) => {
+    const seen = [];
     page.on('dialog', (d) => {
         seen.push(d.message());
         d.accept();
@@ -135,7 +134,7 @@ export const acceptDialogs = (page: Page) => {
 };
 
 /** A page that rendered something: visible text and at least one element in the root. */
-export async function expectNotBlank(page: Page) {
+export async function expectNotBlank(page) {
     await expect
         .poll(async () => (await page.locator('body').innerText()).trim().length, {
             message: 'page should render visible text (not a blank screen)',

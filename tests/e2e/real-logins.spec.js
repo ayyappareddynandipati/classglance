@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { API, acceptDialogs, demoSessions, loginAsAdmin, pick, row, signIn, tab } from './helpers';
 
 /**
@@ -19,14 +19,14 @@ const KARTHIK = { name: 'Karthik RL', roll: 'RL001', demoName: 'Karthik Selvam' 
 const PRIYA = { name: 'Priya RL', roll: 'RL002', demoName: 'Priya Reddy' };
 const ASHA = { name: 'Asha RL', roll: 'RL003' };
 
-const localDay = (days: number) => {
+const localDay = (days) => {
     const d = new Date(Date.now() + days * 86_400_000);
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 };
-const shown = (day: string) => day.split('-').reverse().join('/');
+const shown = (day) => day.split('-').reverse().join('/');
 
 /** One JPEG with only this student's face, cut out of the sample class photo. */
-async function facePhoto(page: Page, demoName: string) {
+async function facePhoto(page, demoName) {
     const { faculty } = await demoSessions(page.request);
     const photo = await (await page.request.get('/demo/class-photo.jpg')).body();
     const res = await page.request.post(`${API}/attendance/demo-preview`, {
@@ -34,7 +34,7 @@ async function facePhoto(page: Page, demoName: string) {
         multipart: { file: { name: 'class-photo.jpg', mimeType: 'image/jpeg', buffer: photo } },
     });
     const { faces } = await res.json();
-    const box = faces.find((f: { name: string }) => f.name === demoName).bbox;
+    const box = faces.find((f) => f.name === demoName).bbox;
     const base64 = await page.evaluate(async ([x, y, w, h]) => {
         const img = new Image();
         img.src = '/demo/class-photo.jpg';
@@ -42,14 +42,14 @@ async function facePhoto(page: Page, demoName: string) {
         const canvas = document.createElement('canvas');
         canvas.width = w * 1.8;
         canvas.height = h * 1.8;
-        canvas.getContext('2d')!.drawImage(img, x - w * 0.4, y - h * 0.4, w * 1.8, h * 1.8, 0, 0, canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(img, x - w * 0.4, y - h * 0.4, w * 1.8, h * 1.8, 0, 0, canvas.width, canvas.height);
         return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
     }, box);
     return { name: 'face.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') };
 }
 
 /** A camera that shows the sample class photo. */
-const useTestCamera = (page: Page) =>
+const useTestCamera = (page) =>
     page.addInitScript(() => {
         navigator.mediaDevices.getUserMedia = async () => {
             const img = new Image();
@@ -58,7 +58,7 @@ const useTestCamera = (page: Page) =>
             const canvas = document.createElement('canvas');
             canvas.width = img.naturalWidth;
             canvas.height = img.naturalHeight;
-            const draw = () => canvas.getContext('2d')!.drawImage(img, 0, 0);
+            const draw = () => canvas.getContext('2d').drawImage(img, 0, 0);
             draw();
             setInterval(draw, 200);
             return canvas.captureStream(5);
@@ -99,15 +99,13 @@ test.describe('Real admin, teacher and student', () => {
         await tab(page, 'Students');
         await page.getByRole('button', { name: 'Import CSV / Excel' }).click();
         const csv = `name,roll_number,email,section\n${KARTHIK.name},${KARTHIK.roll},k@example.com,${SECTION}\nPriya Old,${PRIYA.roll},,${SECTION}\n`;
-        await dialog
-            .locator('input[type=file]')
-            .setInputFiles({ name: 'students.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+        await dialog.locator('input[type=file]').setInputFiles({ name: 'students.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
         await dialog.getByRole('button', { name: 'Import', exact: true }).click();
         await expect(dialog.getByText('Imported 2 student(s), skipped 0')).toBeVisible();
         await dialog.getByRole('button', { name: 'Close' }).click();
         await expect(row(page, KARTHIK.roll)).toBeVisible();
 
-        const addStudent = async (name: string, roll: string) => {
+        const addStudent = async (name, roll) => {
             await page.getByRole('button', { name: 'Add Student' }).first().click();
             await dialog.getByLabel(/^Student Name/).fill(name);
             await dialog.getByLabel(/^Roll Number/).fill(roll);
@@ -153,7 +151,7 @@ test.describe('Real admin, teacher and student', () => {
         await tab(page, 'Timetable');
         await pick(page, page.getByRole('combobox', { name: /^Section/ }).first(), SECTION);
         await pick(page, page.getByRole('combobox', { name: /^Faculty/ }).first(), TEACHER.username);
-        const addSlot = async (subject: string) => {
+        const addSlot = async (subject) => {
             await page.getByLabel(/^Subject/).fill(subject);
             await page.getByRole('button', { name: 'Add Slot' }).click();
         };
@@ -167,14 +165,21 @@ test.describe('Real admin, teacher and student', () => {
     test('teacher: only the own section, a camera session, manual changes and reports', async ({ page }) => {
         const messages = acceptDialogs(page);
         await useTestCamera(page);
-        const lists: { roll_number: string }[][] = [];
+        const lists = [];
         page.on('response', async (res) => {
             if (new URL(res.url()).pathname === '/students/' && res.ok()) lists.push(await res.json());
         });
         await signIn(page, TEACHER.username, TEACHER.first, TEACHER.password);
         await expect(page.getByRole('button', { name: 'Try on sample class photo' })).toHaveCount(0);
         await expect(page.getByRole('combobox', { name: 'Select Section' })).toContainText(SECTION);
-        await expect.poll(() => lists.at(-1)?.map((s) => s.roll_number).sort()).toEqual(['RL001', 'RL002', 'RL003']);
+        await expect
+            .poll(() =>
+                lists
+                    .at(-1)
+                    ?.map((s) => s.roll_number)
+                    .sort(),
+            )
+            .toEqual(['RL001', 'RL002', 'RL003']);
 
         // Session with the test camera
         await page.getByRole('button', { name: 'Start Session', exact: true }).click();
@@ -217,7 +222,7 @@ test.describe('Real admin, teacher and student', () => {
         for (const [button, file] of [
             ['CSV', /\.csv$/],
             ['Excel', /\.xlsx$/],
-        ] as const) {
+        ]) {
             const download = page.waitForEvent('download');
             await dialog.getByRole('button', { name: button }).click();
             expect((await download).suggestedFilename()).toMatch(file);
@@ -235,7 +240,7 @@ test.describe('Real admin, teacher and student', () => {
         await signIn(page, ASHA.roll, ASHA.roll, PASSWORD);
         await expect(page.getByRole('cell', { name: 'Absent' }).first()).toBeVisible();
         const dialog = page.getByRole('dialog');
-        const send = async (reason: string) => {
+        const send = async (reason) => {
             await dialog.getByRole('button', { name: 'Submit Request' }).click();
             await expect(dialog.getByText('Write a reason for your request')).toBeVisible();
             await dialog.getByLabel(/^Reason/).fill(reason);
@@ -267,7 +272,7 @@ test.describe('Real admin, teacher and student', () => {
         expect(messages).toEqual([PASSWORD_CHANGED]);
 
         // The students list and other pages stay closed.
-        const token = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('auth_sessions_v1')!))[0] as any);
+        const token = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('auth_sessions_v1')))[0]);
         const res = await page.request.get(`${API}/students/`, { headers: { Authorization: `Bearer ${token.token}` } });
         expect(res.status()).toBe(403);
     });

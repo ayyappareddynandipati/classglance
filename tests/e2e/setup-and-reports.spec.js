@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { acceptDialogs, loginAsAdmin, pick, row, signIn, tab, useDemo } from './helpers';
 
 test.use({ actionTimeout: 15_000 });
@@ -9,7 +9,7 @@ test('real admin: imports sections and teachers, edits a section and resets a pa
     const messages = acceptDialogs(page);
     await loginAsAdmin(page);
     const dialog = page.getByRole('dialog');
-    const importFile = async (name: string, csv: string, result: RegExp) => {
+    const importFile = async (name, csv, result) => {
         await page.getByRole('button', { name: 'Import CSV / Excel' }).click();
         await dialog.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(csv) });
         await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -71,14 +71,14 @@ test('real admin: imports sections and teachers, edits a section and resets a pa
 
 test('demo: every report downloads with the class in it', async ({ page }) => {
     const messages = acceptDialogs(page);
-    const download = async (from: Page, button: Locator, file: RegExp) => {
+    const download = async (from, button, file) => {
         const waiting = from.waitForEvent('download');
         await button.click();
         const saved = await waiting;
         expect(saved.suggestedFilename()).toMatch(file);
         return readFile(await saved.path());
     };
-    const isExcel = (content: Buffer) => expect(content.subarray(0, 2).toString()).toBe('PK');
+    const isExcel = (content) => expect(content.subarray(0, 2).toString()).toBe('PK');
 
     await useDemo(page, 'faculty');
     await page.goto('/faculty');

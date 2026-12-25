@@ -19,9 +19,14 @@ test.describe('Accessibility', () => {
                     rule: v.id,
                     impact: v.impact,
                     count: v.nodes.length,
-                    elements: v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | '),
+                    elements: v.nodes
+                        .slice(0, 3)
+                        .map((n) => n.target.join(' '))
+                        .join(' | '),
                     help: v.help,
-                    detail: v.nodes.slice(0, 3).map((n) => `${n.html.slice(0, 120)} => ${(n.failureSummary || '').replace(/\s+/g, ' ').slice(0, 220)}`),
+                    detail: v.nodes
+                        .slice(0, 3)
+                        .map((n) => `${n.html.slice(0, 120)} => ${(n.failureSummary || '').replace(/\s+/g, ' ').slice(0, 220)}`),
                 });
             }
             const facts = await page.evaluate(() => ({
@@ -29,7 +34,12 @@ test.describe('Accessibility', () => {
                 imgsNoAlt: [...document.images].filter((i) => !i.hasAttribute('alt')).length,
                 unlabeledInputs: [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((el) => {
                     const id = el.id;
-                    return !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !(id && document.querySelector(`label[for="${id}"]`)) && !el.closest('label');
+                    return (
+                        !el.getAttribute('aria-label') &&
+                        !el.getAttribute('aria-labelledby') &&
+                        !(id && document.querySelector(`label[for="${id}"]`)) &&
+                        !el.closest('label')
+                    );
                 }).length,
             }));
             record('a11y-facts', { page: p.name, ...facts });
@@ -48,12 +58,12 @@ test.describe('Accessibility', () => {
     test('keyboard: Tab moves through the landing page with a visible focus ring and no trap', async ({ page }) => {
         await page.goto('/');
         await expectNotBlank(page);
-        const seen: string[] = [];
-        const invisible: string[] = [];
+        const seen = [];
+        const invisible = [];
         for (let i = 0; i < 15; i++) {
             await page.keyboard.press('Tab');
             const info = await page.evaluate(() => {
-                const el = document.activeElement as HTMLElement;
+                const el = document.activeElement;
                 if (!el || el === document.body) return null;
                 const s = getComputedStyle(el);
                 // MUI buttons draw their keyboard focus as a ripple inside the button (class Mui-focusVisible), not an outline.
@@ -92,9 +102,9 @@ test.describe('Performance', () => {
         test(`metrics: ${p.name}`, async ({ page }) => {
             if (p.role) await useDemo(page, p.role);
             await page.addInitScript(() => {
-                (window as any).__lcp = 0;
+                window.__lcp = 0;
                 new PerformanceObserver((list) => {
-                    for (const e of list.getEntries()) (window as any).__lcp = e.startTime;
+                    for (const e of list.getEntries()) window.__lcp = e.startTime;
                 }).observe({ type: 'largest-contentful-paint', buffered: true });
             });
             const t0 = Date.now();
@@ -105,14 +115,14 @@ test.describe('Performance', () => {
             await page.mouse.move(1, 1); // LCP is finalised on first input
             const m = await page.evaluate(() => {
                 const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null;
-                const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-                const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+                const res = performance.getEntriesByType('resource');
+                const nav = performance.getEntriesByType('navigation')[0];
                 const bytes = res.reduce((s, r) => s + (r.transferSize || r.encodedBodySize || 0), 0) + (nav?.transferSize || 0);
                 const bigImages = res
                     .filter((r) => r.initiatorType === 'img' || /\.(png|jpe?g|webp|avif|gif|svg)(\?|$)/.test(r.name))
                     .filter((r) => (r.encodedBodySize || r.transferSize) > 500 * 1024)
                     .map((r) => `${r.name.split('/').pop()} ${Math.round((r.encodedBodySize || r.transferSize) / 1024)}KB`);
-                return { fcp, lcp: (window as any).__lcp || null, bytes, requests: res.length + 1, bigImages };
+                return { fcp, lcp: window.__lcp || null, bytes, requests: res.length + 1, bigImages };
             });
             const flags = [];
             if ((m.lcp ?? 0) > 3000) flags.push('LCP > 3s');
@@ -126,7 +136,7 @@ test.describe('Performance', () => {
 
 test.describe('SEO basics', () => {
     test('public pages: title, description, viewport, favicon, lang, Open Graph', async ({ page }) => {
-        const titles: string[] = [];
+        const titles = [];
         for (const p of PAGES.filter((x) => !x.role)) {
             await page.goto(p.path);
             await expectNotBlank(page);
@@ -142,7 +152,10 @@ test.describe('SEO basics', () => {
             record('seo', { page: p.name, ...s });
         }
         record('seo-unique-titles', { titles, unique: new Set(titles).size === titles.length });
-        expect(titles.every((t) => t.trim().length > 0), 'every public page has a title').toBe(true);
+        expect(
+            titles.every((t) => t.trim().length > 0),
+            'every public page has a title',
+        ).toBe(true);
     });
 
     for (const p of PAGES.filter((x) => !x.role)) {
@@ -160,7 +173,7 @@ test.describe('SEO basics', () => {
 
     test('SEO: link preview has its tags and a 1200x630 image under 500 KB', async ({ page, request }) => {
         await page.goto('/');
-        const meta = (key: string) => page.locator(`meta[property="${key}"], meta[name="${key}"]`);
+        const meta = (key) => page.locator(`meta[property="${key}"], meta[name="${key}"]`);
         const description =
             'ClassGlance takes classroom attendance from one class photo or a live webcam using face recognition. Try the free read-only demo, no sign-up needed.';
         const image = 'https://classglance.vercel.app/og-image.png';
@@ -239,15 +252,15 @@ test.describe('Security basics', () => {
     });
 
     test('no API keys or secrets in the shipped JavaScript or the console', async ({ page, request, browserName }) => {
-        const consoleText: string[] = [];
+        const consoleText = [];
         page.on('console', (m) => consoleText.push(m.text()));
         const w = watch(page, 'Landing', browserName);
         await page.goto('/');
         await expectNotBlank(page);
-        const scripts = await page.$$eval('script[src]', (s) => s.map((x) => (x as HTMLScriptElement).src));
+        const scripts = await page.$$eval('script[src]', (s) => s.map((x) => x.src));
         let js = '';
         for (const src of scripts) js += await (await request.get(src)).text();
-        const patterns: [string, RegExp][] = [
+        const patterns = [
             ['AWS key', /AKIA[0-9A-Z]{16}/],
             ['OpenAI/Anthropic key', /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/],
             ['Google API key', /AIza[0-9A-Za-z_-]{35}/],
@@ -265,7 +278,10 @@ test.describe('Security basics', () => {
 
     test('.env files are git-ignored and no secret files are tracked', async () => {
         const root = process.cwd();
-        const ignored = execFileSync('git', ['check-ignore', '.env', 'backend/.env', 'frontend/.env'], { cwd: root }).toString().trim().split('\n');
+        const ignored = execFileSync('git', ['check-ignore', '.env', 'backend/.env', 'frontend/.env'], { cwd: root })
+            .toString()
+            .trim()
+            .split('\n');
         const tracked = execFileSync('git', ['ls-files'], { cwd: root }).toString().split('\n');
         const secretFiles = tracked.filter((f) => /(^|\/)\.env(\.|$)(?!example)|\.pem$|\.key$|credentials|creds/i.test(f));
         record('security', { check: '.env ignored / tracked secret files', ignored, secretFiles });

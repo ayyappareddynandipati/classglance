@@ -1,21 +1,21 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 import { useDemo } from './helpers';
 
 // Headless Chromium hides scroll bars. This test is about them, so they must be real.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 /** The width left for the page, the place of the title and header, and how far the page is scrolled. */
-const layout = (page: Page) =>
+const layout = (page) =>
     page.evaluate(() => ({
         pageWidth: document.documentElement.clientWidth,
         barWidth: window.innerWidth - document.documentElement.clientWidth,
-        headerRight: document.querySelector('header')!.getBoundingClientRect().right,
-        titleLeft: document.querySelector('h1,h2,h3,h4')!.getBoundingClientRect().left,
+        headerRight: document.querySelector('header').getBoundingClientRect().right,
+        titleLeft: document.querySelector('h1,h2,h3,h4').getBoundingClientRect().left,
         bodyPadding: getComputedStyle(document.body).paddingRight,
         scrolled: window.scrollY,
     }));
 
-async function opensWithoutMoving(page: Page, opener: Locator, popup: Locator) {
+async function opensWithoutMoving(page, opener, popup) {
     const before = await layout(page);
     expect(before.barWidth, 'the page has a scroll bar to begin with').toBeGreaterThan(0);
     await opener.click();
