@@ -30,7 +30,7 @@ const Line = ({ label, value, chip }) => (
 );
 
 /** The first login of a new student. `account` is the answer of the server. */
-const StudentCredentialsDialog = ({ open, account, onClose }) => (
+const StudentAccountDialog = ({ open, account, onClose }) => (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ fontWeight: 500, borderBottom: '1px solid', borderColor: 'divider' }}>
             Student Account Created
@@ -64,4 +64,4 @@ const StudentCredentialsDialog = ({ open, account, onClose }) => (
     </Dialog>
 );
 
-export default StudentCredentialsDialog;
+export default StudentAccountDialog;

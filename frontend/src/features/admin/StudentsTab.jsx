@@ -18,7 +18,7 @@ import EnrolledChip from './EnrolledChip';
 import EnrollFaceDialog from './EnrollFaceDialog';
 import ListToolbar from './ListToolbar';
 import ResetPasswordDialog from './ResetPasswordDialog';
-import StudentCredentialsDialog from './StudentCredentialsDialog';
+import StudentAccountDialog from './StudentAccountDialog';
 import StudentFormDialog from './StudentFormDialog';
 import ZipEnrollDialog from './ZipEnrollDialog';
 import { NO_STUDENT_FILTERS, filterStudents } from './filters';
@@ -185,7 +185,7 @@ const StudentsTab = ({ students, sections, filters, setFilters, onChanged, onDel
                 onClose={form.hide}
                 onSaved={handleSaved}
             />
-            <StudentCredentialsDialog open={credentials.open} account={credentials.value} onClose={credentials.hide} />
+            <StudentAccountDialog open={credentials.open} account={credentials.value} onClose={credentials.hide} />
             <EnrollFaceDialog
                 key={`enroll-${enroll.count}`}
                 open={enroll.open}

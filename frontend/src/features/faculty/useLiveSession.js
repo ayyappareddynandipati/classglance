@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../../api/axios';
 import { useFeedback } from '../../context/FeedbackContext';
 import { logError } from '../../utils/apiError';
+import { keepIfSame } from '../../utils/keepIfSame';
 import { addToPreview } from './demoPreview';
 import { defaultSubject } from './schedule';
 import { createSessionClock } from './sessionClock';
@@ -117,7 +118,7 @@ export default function useLiveSession({ sections, students, slots, isDemo, came
             const res = await api.get(`/attendance/logs/${id}`);
             if (id !== shownSession.current || asked < logsShown.current) return;
             logsShown.current = asked;
-            setSession((prev) => ({ ...prev, logs: res.data }));
+            setSession((prev) => keepIfSame(prev, { ...prev, logs: res.data }));
         } catch (error) {
             logError('Failed to fetch logs', error);
         }
@@ -176,12 +177,14 @@ export default function useLiveSession({ sections, students, slots, isDemo, came
                       id,
                   );
             if (!isCurrent()) return;
+            // Most pictures show the same as the one before, and then the page is not drawn again.
             if (isDemo) {
-                setPreview((prev) => addToPreview(prev, found, false));
-                setFaces(found);
+                setPreview((prev) => keepIfSame(prev, addToPreview(prev, found, false)));
+                setFaces((prev) => keepIfSame(prev, found));
             } else {
                 fetchLogs(id);
-                setFaces(collectUnsureFaces(found, id));
+                const open = collectUnsureFaces(found, id);
+                setFaces((prev) => keepIfSame(prev, open));
             }
         } catch (error) {
             logError('Recognition failed', error);
