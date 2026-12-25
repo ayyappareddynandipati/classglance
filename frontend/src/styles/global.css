@@ -28,6 +28,25 @@ body {
     outline-offset: 2px;
 }
 
+/* Focus is moved here by the skip link; the whole page needs no frame then. */
+main:focus-visible {
+    outline: none;
+}
+
+.skip-link {
+    position: fixed;
+    top: -100px;
+    left: 8px;
+    z-index: 2000;
+    padding: 12px 20px;
+    border-radius: 8px;
+    background-color: #ffffff;
+}
+
+.skip-link:focus {
+    top: 8px;
+}
+
 ::selection {
     background-color: rgba(29, 78, 216, 0.14);
     color: var(--color-text-primary);

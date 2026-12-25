@@ -34,7 +34,6 @@ vi.mock('react-webcam', () => ({
 describe('Enhanced Dashboards', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        window.alert = vi.fn();
     });
 
     it('AdminDashboard shows assigned sections and resets a faculty password', async () => {
@@ -65,7 +64,7 @@ describe('Enhanced Dashboards', () => {
         expect(screen.getByText('prof_rao')).toBeInTheDocument();
         expect(screen.getByText('CSE-A')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Reset Password/ }));
         expect(screen.getByText(/Set a new password for/i)).toBeInTheDocument();
 
         fireEvent.change(screen.getByLabelText('New Password *'), { target: { value: 'TempPass123!' } });
@@ -485,7 +484,7 @@ describe('Enhanced Dashboards', () => {
         fireEvent.click(screen.getByRole('tab', { name: /requests/i }));
         await waitFor(() => expect(screen.getByText('Medical')).toBeInTheDocument());
 
-        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve request of Asha' }));
         await waitFor(() => expect(api.put).toHaveBeenCalledWith('/attendance/requests/9', { status: 'Approved' }));
     });
 
@@ -780,10 +779,10 @@ describe('Enhanced Dashboards', () => {
 
         await waitFor(() => expect(screen.getByText('Attendance Log')).toBeInTheDocument());
 
-        fireEvent.click(screen.getByRole('button', { name: 'View Students Detected list' }));
+        fireEvent.click(screen.getByRole('button', { name: /Students Detected/ }));
         expect(screen.getByText('No students detected')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'View Total Logs list' }));
+        fireEvent.click(screen.getByRole('button', { name: /Total Logs/ }));
         expect(screen.getByText('No logs recorded')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Attendance Log' }));

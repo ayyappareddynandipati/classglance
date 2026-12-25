@@ -104,13 +104,13 @@ const AddFacultyDialog = ({ open, onClose, sections, takenUsernames, onCreated }
                     <Typography variant="caption" color="text.secondary">
                         Username
                     </Typography>
-                    <Typography variant="h6" sx={{ mb: 1, fontFamily: "'IBM Plex Mono', monospace" }}>
+                    <Typography variant="h6" component="p" sx={{ mb: 1, fontFamily: "'IBM Plex Mono', monospace" }}>
                         {created.username}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                         First password
                     </Typography>
-                    <Typography variant="h6" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                    <Typography variant="h6" component="p" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
                         {created.password}
                     </Typography>
                 </DialogContent>

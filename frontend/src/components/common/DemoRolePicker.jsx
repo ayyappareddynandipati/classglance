@@ -1,7 +1,9 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
-import { AdminPanelSettingsOutlined, CoPresentOutlined, SchoolOutlined } from '@mui/icons-material';
+import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
+import CoPresentOutlined from '@mui/icons-material/CoPresentOutlined';
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
 import { useAuth } from '../../context/AuthContext';
 import { DEMO_ROLES } from '../../utils/demoData';
 import { ROLE_HOME_PATH } from '../../utils/sessionManager';

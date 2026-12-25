@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { API, acceptDialogs, demoSessions, loginAsAdmin, pick, row, signIn, tab } from './helpers';
+import { API, agree, demoSessions, loginAsAdmin, pick, row, signIn, tab, watchMessages } from './helpers';
 
 /**
  * The whole app with real admin, teacher and student logins (not the demo) on the throwaway database.
@@ -67,7 +67,7 @@ const useTestCamera = (page) =>
 
 test.describe('Real admin, teacher and student', () => {
     test('admin: section, teacher, students, faces and timetable', async ({ page }) => {
-        const messages = acceptDialogs(page);
+        const messages = await watchMessages(page);
         await loginAsAdmin(page);
         const dialog = page.getByRole('dialog');
 
@@ -132,10 +132,11 @@ test.describe('Real admin, teacher and student', () => {
         await dialog.getByLabel(/^Student Name/).fill(PRIYA.name);
         await dialog.getByRole('button', { name: 'Save Changes' }).click();
         await expect(row(page, PRIYA.name)).toBeVisible();
-        expect(messages).toContain('Student updated successfully');
+        await expect.poll(() => messages).toContain('Student updated successfully');
         await row(page, 'RL099').getByRole('button', { name: 'Delete Student' }).click();
+        await agree(page, 'Delete student');
         await expect(row(page, 'RL099')).toHaveCount(0);
-        expect(messages).toContain('Student deleted successfully');
+        await expect.poll(() => messages).toContain('Student deleted successfully');
 
         // Faces
         for (const student of [KARTHIK, PRIYA]) {
@@ -163,7 +164,7 @@ test.describe('Real admin, teacher and student', () => {
     });
 
     test('teacher: only the own section, a camera session, manual changes and reports', async ({ page }) => {
-        const messages = acceptDialogs(page);
+        const messages = await watchMessages(page);
         await useTestCamera(page);
         const lists = [];
         page.on('response', async (res) => {
@@ -236,7 +237,7 @@ test.describe('Real admin, teacher and student', () => {
     });
 
     test('student: correction for the latest class and a leave for tomorrow', async ({ page }) => {
-        const messages = acceptDialogs(page);
+        const messages = await watchMessages(page);
         await signIn(page, ASHA.roll, ASHA.roll, PASSWORD);
         await expect(page.getByRole('cell', { name: 'Absent' }).first()).toBeVisible();
         const dialog = page.getByRole('dialog');
@@ -278,7 +279,7 @@ test.describe('Real admin, teacher and student', () => {
     });
 
     test('teacher approves, and the student sees it', async ({ page, browser }) => {
-        const messages = acceptDialogs(page);
+        const messages = await watchMessages(page);
         await signIn(page, TEACHER.username, TEACHER.password);
         await tab(page, 'Requests');
         for (const reason of ['I was in the last row', 'Family function']) {
@@ -335,18 +336,20 @@ test.describe('Real admin, teacher and student', () => {
     });
 
     test('admin: reads the audit log and deletes the teacher, students and section', async ({ page }) => {
-        const messages = acceptDialogs(page);
+        const messages = await watchMessages(page);
         await loginAsAdmin(page);
         await tab(page, 'Audit Log');
         await page.getByLabel('Search').fill(TEACHER.username);
         await expect(row(page, ASHA.roll).first()).toBeVisible();
         await tab(page, 'Faculty');
         await row(page, TEACHER.username).getByRole('button', { name: 'Delete' }).click();
+        await agree(page, 'Delete faculty');
         await expect(row(page, TEACHER.username)).toHaveCount(0);
         // A section with students is refused, and stays.
         const deleteSection = async () => {
             await tab(page, 'Sections');
             await row(page, SECTION).getByRole('button', { name: 'Delete' }).click();
+            await agree(page, 'Delete section');
         };
         await deleteSection();
         await expect.poll(() => messages.join()).toMatch(/students/i);
@@ -354,6 +357,7 @@ test.describe('Real admin, teacher and student', () => {
         await tab(page, 'Students');
         for (const { roll } of [KARTHIK, PRIYA, ASHA]) {
             await row(page, roll).getByRole('button', { name: 'Delete Student' }).click();
+            await agree(page, 'Delete student');
             await expect(row(page, roll)).toHaveCount(0);
         }
         await deleteSection();

@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import api from '../api/axios';
+import { logError } from '../utils/apiError';
 import {
     clearAllAuthStorage,
     clearDemoStorage,
@@ -99,7 +100,7 @@ export const AuthProvider = ({ children }) => {
             applySessionState(nextSessions, role);
             return { success: true, first_login: Boolean(first_login), role };
         } catch (error) {
-            console.error('Login failed', error);
+            logError('Login failed', error);
             // 429: too many wrong passwords. The server says how long to wait.
             const message = error.response?.status === 429 ? error.response.data?.detail : undefined;
             return { success: false, message };

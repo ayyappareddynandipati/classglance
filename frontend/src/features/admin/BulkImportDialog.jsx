@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
-import { downloadCsvText } from '../../utils/csvDownload';
+import { saveCsv } from '../../utils/saveFile';
 
 /** Reusable bulk CSV/Excel upload dialog for Students, Sections, Faculty, and Timetable. */
 const BulkImportDialog = ({
@@ -38,7 +38,7 @@ const BulkImportDialog = ({
                             <Button
                                 size="small"
                                 variant="outlined"
-                                onClick={() => downloadCsvText(sampleCsvFilename, sampleCsvContent)}
+                                onClick={() => saveCsv(sampleCsvFilename, sampleCsvContent)}
                             >
                                 Download Sample CSV
                             </Button>

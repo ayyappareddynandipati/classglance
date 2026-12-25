@@ -13,7 +13,7 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('react-webcam', async () => {
     const { useImperativeHandle } = await import('react');
     const Camera = ({ ref }) => {
-        useImperativeHandle(ref, () => ({ getScreenshot: () => 'data:image/jpeg;base64,AAAA' }));
+        useImperativeHandle(ref, () => ({ getCanvas: () => ({ toBlob: (done) => done(new Blob(['x'])) }) }));
         return <div data-testid="webcam" />;
     };
     return { default: Camera };
@@ -77,8 +77,8 @@ describe('Sample class photo in the demo', () => {
             expect(row).toHaveTextContent(`${90 - i}%`);
         });
         expect(screen.getByText(NOTE)).toBeInTheDocument();
-        expect(card('View Students Detected list')).toHaveTextContent('Students Detected5');
-        expect(card('View Total Logs list')).toHaveTextContent('Total Logs5 (preview)');
+        expect(card(/Students Detected/)).toHaveTextContent('Students Detected5');
+        expect(card(/Total Logs/)).toHaveTextContent('Total Logs5 (preview)');
         expect(screen.queryByRole('button', { name: 'Export options' })).not.toBeInTheDocument();
         expect(api.post.mock.calls.map(([url]) => url)).toEqual(['/attendance/demo-preview']);
     });
@@ -90,8 +90,8 @@ describe('Sample class photo in the demo', () => {
 
         expect(screen.queryByText('Karthik Selvam')).not.toBeInTheDocument();
         expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-        expect(screen.queryByAltText('Uploaded Preview')).not.toBeInTheDocument();
-        expect(card('View Total Logs list')).toHaveTextContent(/^Total Logs0$/);
+        expect(screen.queryByAltText('Class photo being checked')).not.toBeInTheDocument();
+        expect(card(/Total Logs/)).toHaveTextContent(/^Total Logs0$/);
         expect(sampleButton()).toBeEnabled();
     });
 
@@ -156,6 +156,6 @@ describe('While a session runs', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Stop Session' }));
         await answer(0);
         expect(screen.queryByText('Karthik Selvam')).not.toBeInTheDocument();
-        expect(card('View Total Logs list')).toHaveTextContent(/^Total Logs0$/);
+        expect(card(/Total Logs/)).toHaveTextContent(/^Total Logs0$/);
     });
 });

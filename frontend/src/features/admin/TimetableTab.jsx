@@ -3,13 +3,8 @@ import {
     Alert,
     Box,
     Button,
-    FormControl,
-    IconButton,
-    InputAdornment,
-    InputLabel,
     MenuItem,
     Paper,
-    Select,
     Table,
     TableBody,
     TableCell,
@@ -18,14 +13,21 @@ import {
     TableRow,
     TextField,
 } from '@mui/material';
-import { Add as AddIcon, Delete as DeleteIcon, Search as SearchIcon, UploadFile } from '@mui/icons-material';
+import AddIcon from '@mui/icons-material/Add';
+import DeleteIcon from '@mui/icons-material/Delete';
+import UploadFile from '@mui/icons-material/UploadFile';
 import api from '../../api/axios';
 import EmptyState from '../../components/common/EmptyState';
+import FilterSelect from '../../components/common/FilterSelect';
+import RowAction from '../../components/common/RowAction';
+import SearchField from '../../components/common/SearchField';
 import SelectField from '../../components/common/SelectField';
 import useFormSave from '../../hooks/useFormSave';
 import { required } from '../../utils/formRules';
+import { sectionOptions } from '../../utils/sectionOptions';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAY_OPTIONS = DAYS.map((day) => ({ value: day, label: day }));
 
 const EMPTY_SLOT = {
     section_id: '',
@@ -107,7 +109,7 @@ const TimetableTab = ({
     const hasActiveFilter = Boolean(searchQuery || sectionFilter || dayFilter || facultyFilter);
 
     return (
-        <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
+        <Paper elevation={1} sx={{ p: { xs: 2, md: 3 }, borderRadius: '12px' }}>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
                 <Button variant="outlined" startIcon={<UploadFile sx={{ fontSize: 18 }} />} onClick={onOpenImport}>
                     Import CSV / Excel
@@ -155,14 +157,14 @@ const TimetableTab = ({
                         label="Start"
                         type="time"
                         required
-                        InputLabelProps={{ shrink: true }}
+                        slotProps={{ inputLabel: { shrink: true } }}
                         {...bind('start_time')}
                     />
                     <TextField
                         label="End"
                         type="time"
                         required
-                        InputLabelProps={{ shrink: true }}
+                        slotProps={{ inputLabel: { shrink: true } }}
                         {...bind('end_time')}
                     />
                 </Box>
@@ -180,72 +182,39 @@ const TimetableTab = ({
                     alignItems: 'center',
                 }}
             >
-                <TextField
+                <SearchField
                     placeholder="Search subject"
-                    size="small"
                     sx={{ minWidth: 200 }}
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    InputProps={{
-                        startAdornment: (
-                            <InputAdornment position="start">
-                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            </InputAdornment>
-                        ),
-                    }}
+                    onChange={setSearchQuery}
                 />
-                <FormControl size="small" sx={{ minWidth: 180 }}>
-                    <InputLabel shrink>Filter Section</InputLabel>
-                    <Select
-                        displayEmpty
-                        notched
-                        value={sectionFilter}
-                        label="Filter Section"
-                        onChange={(e) => setSectionFilter(e.target.value)}
-                    >
-                        <MenuItem value="">All Sections</MenuItem>
-                        {sections.map((section) => (
-                            <MenuItem key={section.id} value={section.id}>
-                                {section.name}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-                <FormControl size="small" sx={{ minWidth: 140 }}>
-                    <InputLabel shrink>Filter Day</InputLabel>
-                    <Select
-                        displayEmpty
-                        notched
-                        value={dayFilter}
-                        label="Filter Day"
-                        onChange={(e) => setDayFilter(e.target.value)}
-                    >
-                        <MenuItem value="">All Days</MenuItem>
-                        {DAYS.map((day) => (
-                            <MenuItem key={day} value={day}>
-                                {day}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-                <FormControl size="small" sx={{ minWidth: 160 }}>
-                    <InputLabel shrink>Filter Faculty</InputLabel>
-                    <Select
-                        displayEmpty
-                        notched
-                        value={facultyFilter}
-                        label="Filter Faculty"
-                        onChange={(e) => setFacultyFilter(e.target.value)}
-                    >
-                        <MenuItem value="">All Faculty</MenuItem>
-                        <MenuItem value="any">Any Faculty</MenuItem>
-                        {faculty.map((fac) => (
-                            <MenuItem key={fac.id} value={fac.id}>
-                                {fac.full_name || fac.username}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
+                <FilterSelect
+                    label="Filter Section"
+                    all="All Sections"
+                    options={sectionOptions(sections)}
+                    value={sectionFilter}
+                    onChange={setSectionFilter}
+                    minWidth={180}
+                />
+                <FilterSelect
+                    label="Filter Day"
+                    all="All Days"
+                    options={DAY_OPTIONS}
+                    value={dayFilter}
+                    onChange={setDayFilter}
+                    minWidth={140}
+                />
+                <FilterSelect
+                    label="Filter Faculty"
+                    all="All Faculty"
+                    options={[
+                        { value: 'any', label: 'Any Faculty' },
+                        ...faculty.map((fac) => ({ value: fac.id, label: fac.full_name || fac.username })),
+                    ]}
+                    value={facultyFilter}
+                    onChange={setFacultyFilter}
+                    minWidth={160}
+                />
                 <Button
                     size="small"
                     variant="outlined"
@@ -293,13 +262,13 @@ const TimetableTab = ({
                                     <TableCell>{slot.subject}</TableCell>
                                     <TableCell>{slot.faculty_username || 'Any'}</TableCell>
                                     <TableCell align="right">
-                                        <IconButton
-                                            size="small"
+                                        <RowAction
+                                            title="Delete Slot"
+                                            of={`${slot.subject}, ${slot.day_of_week} ${slot.start_time}, ${slot.section_name}`}
+                                            icon={DeleteIcon}
                                             color="error"
                                             onClick={() => handleDeleteTimetableSlot(slot.id)}
-                                        >
-                                            <DeleteIcon fontSize="small" />
-                                        </IconButton>
+                                        />
                                     </TableCell>
                                 </TableRow>
                             ))}

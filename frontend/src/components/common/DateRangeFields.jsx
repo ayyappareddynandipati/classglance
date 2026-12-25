@@ -16,7 +16,7 @@ const DateRangeFields = ({ filters, onChange }) => {
                     label={label}
                     type="date"
                     size="small"
-                    InputLabelProps={{ shrink: true }}
+                    slotProps={{ inputLabel: { shrink: true } }}
                     error={Boolean(error)}
                     value={filters[field]}
                     onChange={(e) => onChange({ ...filters, [field]: e.target.value })}

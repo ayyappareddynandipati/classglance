@@ -3,23 +3,18 @@ import {
     Box,
     Button,
     Chip,
-    FormControl,
-    InputAdornment,
-    InputLabel,
-    MenuItem,
     Paper,
-    Select,
     Table,
     TableBody,
     TableCell,
     TableContainer,
     TableHead,
     TableRow,
-    TextField,
 } from '@mui/material';
-import { Search as SearchIcon } from '@mui/icons-material';
 import DateRangeFields from '../../components/common/DateRangeFields';
 import EmptyState from '../../components/common/EmptyState';
+import FilterSelect from '../../components/common/FilterSelect';
+import SearchField from '../../components/common/SearchField';
 import { formatSession } from '../../utils/formatDateTime';
 
 const AUDIT_ACTIONS = [
@@ -80,7 +75,7 @@ const formatAuditDetails = (details) => {
 };
 
 const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters }) => (
-    <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
+    <Paper elevation={1} sx={{ p: { xs: 2, md: 3 }, borderRadius: '12px' }}>
         <Box
             sx={{
                 display: 'flex',
@@ -90,38 +85,21 @@ const AuditLogTab = ({ auditLogs, auditFilters, setAuditFilters }) => (
                 alignItems: 'center',
             }}
         >
-            <FormControl size="small" sx={{ minWidth: 220 }}>
-                <InputLabel shrink>Action</InputLabel>
-                <Select
-                    displayEmpty
-                    notched
-                    value={auditFilters.action}
-                    label="Action"
-                    onChange={(e) => setAuditFilters({ ...auditFilters, action: e.target.value })}
-                >
-                    <MenuItem value="">All Actions</MenuItem>
-                    {AUDIT_ACTIONS.map((item) => (
-                        <MenuItem key={item.value} value={item.value}>
-                            {item.label}
-                        </MenuItem>
-                    ))}
-                </Select>
-            </FormControl>
+            <FilterSelect
+                label="Action"
+                all="All Actions"
+                options={AUDIT_ACTIONS}
+                value={auditFilters.action}
+                onChange={(action) => setAuditFilters({ ...auditFilters, action })}
+                minWidth={220}
+            />
 
-            <TextField
+            <SearchField
                 label="Search"
                 placeholder="Actor, target, or details"
-                size="small"
                 sx={{ minWidth: 220 }}
                 value={auditFilters.search}
-                onChange={(e) => setAuditFilters({ ...auditFilters, search: e.target.value })}
-                InputProps={{
-                    startAdornment: (
-                        <InputAdornment position="start">
-                            <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                        </InputAdornment>
-                    ),
-                }}
+                onChange={(search) => setAuditFilters({ ...auditFilters, search })}
             />
 
             <DateRangeFields filters={auditFilters} onChange={setAuditFilters} />

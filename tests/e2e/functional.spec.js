@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { API, ADMIN, PAGES, demoSessions, expectNotBlank, loginAsAdmin, useDemo, watch } from './helpers';
+import { API, ADMIN, PAGES, agree, demoSessions, expectNotBlank, loginAsAdmin, useDemo, watch } from './helpers';
 
 // Known, expected noise: a deliberate 401 from the wrong-password test and mocked failures.
 const EXPECTED = [/\/auth\/token/, /qa-mock/];
@@ -192,8 +192,8 @@ test.describe('Live demo', () => {
         for (const name of ['Karthik Selvam', 'Amara Okafor', 'Rohan Malhotra', 'David Leota', 'Priya Reddy']) {
             await expect(log.getByRole('listitem').filter({ hasText: name })).toContainText(/\d+%Present/);
         }
-        await expect(page.getByRole('button', { name: 'View Students Detected list' })).toContainText('5');
-        await expect(page.getByRole('button', { name: 'View Total Logs list' })).toContainText('5 (preview)');
+        await expect(page.getByRole('button', { name: 'Students Detected' })).toContainText('5');
+        await expect(page.getByRole('button', { name: 'Total Logs' })).toContainText('5 (preview)');
 
         await page.getByRole('button', { name: 'Clear preview' }).click();
         await expect(note).toBeHidden();
@@ -356,7 +356,6 @@ test.describe('Demo login and real login', () => {
 
 test.describe('CRUD as a real admin (throwaway test database)', () => {
     test('@core create, edit and delete a section; the list updates each time', async ({ page, browserName }) => {
-        page.on('dialog', (d) => d.accept());
         const code = { chromium: 'C', firefox: 'F', webkit: 'W' }[browserName] ?? 'X';
         await loginAsAdmin(page);
         await page.getByRole('tab', { name: 'Sections' }).click();
@@ -377,6 +376,7 @@ test.describe('CRUD as a real admin (throwaway test database)', () => {
         await expect(edited).toBeVisible();
 
         await edited.getByRole('button').nth(2).click();
+        await agree(page, 'Delete section');
         await expect(page.getByRole('row').filter({ hasText: `QAE - ${code}` })).toHaveCount(0);
     });
 });

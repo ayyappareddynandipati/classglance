@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Container, Typography } from '@mui/material';
-import { ArrowBack } from '@mui/icons-material';
+import ArrowBack from '@mui/icons-material/ArrowBack';
 import BrandMark from '../components/common/BrandMark';
 import usePageTitle from '../hooks/usePageTitle';
 
@@ -83,7 +83,7 @@ const Privacy = () => {
                 </Container>
             </Box>
 
-            <Container component="main" maxWidth="md" sx={{ py: { xs: 5, md: 8 } }}>
+            <Container component="main" id="main" tabIndex={-1} maxWidth="md" sx={{ py: { xs: 5, md: 8 } }}>
                 <Typography variant="h1" sx={{ fontSize: { xs: '1.875rem', md: '2.5rem' }, fontWeight: 600 }}>
                     Privacy
                 </Typography>

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../api/axios';
+import FeedbackProvider from '../components/common/FeedbackProvider';
 import { useAuth } from '../context/AuthContext';
 import FacultyDashboard from '../pages/FacultyDashboard';
 
@@ -25,7 +26,6 @@ describe('Faces the app is not sure about', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        window.alert = vi.fn();
         logs = [];
         manualMark = () => {
             logs = [{ student_id: 5, student_name: 'Ravi', roll_number: 'R5', status: 'Present' }];
@@ -53,7 +53,9 @@ describe('Faces the app is not sure about', () => {
     const openWithUnsureFace = async () => {
         const { container } = render(
             <MemoryRouter>
-                <FacultyDashboard />
+                <FeedbackProvider>
+                    <FacultyDashboard />
+                </FeedbackProvider>
             </MemoryRouter>,
         );
         await waitFor(() => expect(screen.getByRole('button', { name: /start session/i })).toBeEnabled());
@@ -90,7 +92,7 @@ describe('Faces the app is not sure about', () => {
         manualMark = () => Promise.reject(new Error('offline'));
         await openWithUnsureFace();
         fireEvent.click(screen.getByRole('button', { name: 'Yes, this is Ravi' }));
-        await waitFor(() => expect(window.alert).toHaveBeenCalled());
+        expect(await screen.findByText('Failed to update attendance')).toBeInTheDocument();
         expect(screen.getByText('Is this Ravi?')).toBeInTheDocument();
     });
 

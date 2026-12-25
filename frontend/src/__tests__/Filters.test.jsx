@@ -125,6 +125,6 @@ it('Past Sessions shows a readable session and still sends the stored code', asy
     await open(FacultyDashboard, 'Past Sessions');
     expect((await screen.findAllByText(/^23\/12\/2026, 0?9:00\sam$/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(id)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'View Logs' }));
+    fireEvent.click(screen.getByRole('button', { name: /^View Logs/ }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/attendance/logs/${id}`));
 });

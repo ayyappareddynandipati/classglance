@@ -146,7 +146,7 @@ const AutoFaceCapture = ({ studentId, studentName, replace, onBusyChange, onSave
             ) : (
                 <>
                     <Box role="status" sx={{ mb: 1.5, textAlign: 'center' }}>
-                        <Typography variant="h6">
+                        <Typography variant="h6" component="p">
                             {phase === 'saving' ? 'Saving...' : STEPS[Math.min(taken, STEPS.length - 1)].say}
                         </Typography>
                         <Typography variant="body2" color={problem ? 'warning.dark' : 'text.secondary'}>

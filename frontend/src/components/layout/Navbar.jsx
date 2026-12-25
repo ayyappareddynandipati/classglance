@@ -14,7 +14,8 @@ import {
     Alert,
     Snackbar,
 } from '@mui/material';
-import { Logout, Lock } from '@mui/icons-material';
+import Lock from '@mui/icons-material/Lock';
+import Logout from '@mui/icons-material/Logout';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import BrandMark from '../common/BrandMark';

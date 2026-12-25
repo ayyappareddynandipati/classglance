@@ -13,6 +13,7 @@ import {
 import api from '../../api/axios';
 import SelectField from '../../components/common/SelectField';
 import useFormSave from '../../hooks/useFormSave';
+import { logError } from '../../utils/apiError';
 import { formatLocalDate } from '../../utils/dateRange';
 import { formatDate } from '../../utils/formatDateTime';
 import { required } from '../../utils/formRules';
@@ -64,7 +65,7 @@ const LeaveRequestForm = ({ onClose, onSent }) => {
             onList(Array.isArray(res.data) ? res.data : []);
         } catch (error) {
             if (id !== loadIdRef.current) return;
-            console.error('Failed to fetch classes', error);
+            logError('Failed to fetch classes', error);
             setClasses([]);
             setLoadError(true);
         }
@@ -161,8 +162,10 @@ const LeaveRequestForm = ({ onClose, onSent }) => {
                         size="small"
                         required
                         fullWidth
-                        InputLabelProps={{ shrink: true }}
-                        inputProps={isCorrection ? { max: today } : undefined}
+                        slotProps={{
+                            inputLabel: { shrink: true },
+                            htmlInput: isCorrection ? { max: today } : undefined,
+                        }}
                         value={form.date}
                         onChange={(e) => changeDate(e.target.value)}
                         {...fieldProps('date')}

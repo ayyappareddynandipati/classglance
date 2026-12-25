@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
     Box,
     Button,
+    ButtonBase,
     Dialog,
     DialogActions,
     DialogContent,
@@ -15,7 +16,37 @@ import {
     TableRow,
     Typography,
 } from '@mui/material';
-import { Check as CheckIcon, Close as CloseIcon } from '@mui/icons-material';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
+
+/** The number of present or absent students. A click shows their list. */
+const CountCard = ({ label, count, rgb, color, selected, onClick }) => (
+    <ButtonBase
+        aria-pressed={selected}
+        aria-label={`Show ${label} Students (${count})`}
+        onClick={onClick}
+        sx={{
+            display: 'block',
+            p: 2,
+            borderRadius: '12px',
+            textAlign: 'center',
+            bgcolor: `rgba(${rgb}, ${selected ? 0.14 : 0.06})`,
+            border: selected ? `2px solid rgba(${rgb}, 0.7)` : `1px solid rgba(${rgb}, 0.24)`,
+            transition: 'border-color 0.15s, background-color 0.15s',
+        }}
+    >
+        <Typography
+            component="span"
+            variant="h3"
+            sx={{ display: 'block', fontWeight: 500, fontVariantNumeric: 'tabular-nums', color }}
+        >
+            {count}
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary">
+            {label}
+        </Typography>
+    </ButtonBase>
+);
 
 /** Session completion modal with clickable Present/Absent lists and 1-click attendance toggles. */
 const SessionSummaryDialog = ({ open, onClose, sessionSummary, summaryFilter, setSummaryFilter, onUpdateStatus }) => {
@@ -60,87 +91,26 @@ const SessionSummaryDialog = ({ open, onClose, sessionSummary, summaryFilter, se
                                 mb: 3,
                             }}
                         >
-                            <Paper
-                                elevation={0}
-                                role="button"
-                                tabIndex={0}
-                                aria-pressed={isPresentView}
-                                aria-label={`Show Present Students (${presentList.length})`}
+                            <CountCard
+                                label="Present"
+                                count={presentList.length}
+                                rgb="22, 163, 74"
+                                color="success.main"
+                                selected={isPresentView}
                                 onClick={() => setSummaryFilter('present')}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setSummaryFilter('present');
-                                    }
-                                }}
-                                sx={{
-                                    p: 2,
-                                    textAlign: 'center',
-                                    cursor: 'pointer',
-                                    bgcolor: isPresentView ? 'rgba(22, 163, 74, 0.14)' : 'rgba(22, 163, 74, 0.06)',
-                                    border: isPresentView
-                                        ? '2px solid rgba(22, 163, 74, 0.7)'
-                                        : '1px solid rgba(22, 163, 74, 0.24)',
-                                    transition: 'border-color 0.15s, background-color 0.15s',
-                                }}
-                            >
-                                <Typography
-                                    variant="h3"
-                                    sx={{
-                                        fontWeight: 500,
-                                        fontVariantNumeric: 'tabular-nums',
-                                        color: 'success.main',
-                                    }}
-                                >
-                                    {presentList.length}
-                                </Typography>
-                                <Typography variant="body2" color="text.secondary">
-                                    Present
-                                </Typography>
-                            </Paper>
-
-                            <Paper
-                                elevation={0}
-                                role="button"
-                                tabIndex={0}
-                                aria-pressed={!isPresentView}
-                                aria-label={`Show Absent Students (${absentList.length})`}
+                            />
+                            <CountCard
+                                label="Absent"
+                                count={absentList.length}
+                                rgb="220, 38, 38"
+                                color="error.main"
+                                selected={!isPresentView}
                                 onClick={() => setSummaryFilter('absent')}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setSummaryFilter('absent');
-                                    }
-                                }}
-                                sx={{
-                                    p: 2,
-                                    textAlign: 'center',
-                                    cursor: 'pointer',
-                                    bgcolor: !isPresentView ? 'rgba(220, 38, 38, 0.14)' : 'rgba(220, 38, 38, 0.06)',
-                                    border: !isPresentView
-                                        ? '2px solid rgba(220, 38, 38, 0.7)'
-                                        : '1px solid rgba(220, 38, 38, 0.24)',
-                                    transition: 'border-color 0.15s, background-color 0.15s',
-                                }}
-                            >
-                                <Typography
-                                    variant="h3"
-                                    sx={{
-                                        fontWeight: 500,
-                                        fontVariantNumeric: 'tabular-nums',
-                                        color: 'error.main',
-                                    }}
-                                >
-                                    {absentList.length}
-                                </Typography>
-                                <Typography variant="body2" color="text.secondary">
-                                    Absent
-                                </Typography>
-                            </Paper>
+                            />
                         </Box>
 
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>
+                            <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 'bold' }}>
                                 {isPresentView ? 'Present Students' : 'Absent Students'}
                             </Typography>
                             {!isPresentView && absentList.length > 0 && (

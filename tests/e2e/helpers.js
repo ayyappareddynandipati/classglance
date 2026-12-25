@@ -123,15 +123,23 @@ export const pick = async (page, box, option) => {
     await box.click();
     await page.getByRole('option', { name: option }).first().click();
 };
-/** Accept every question and message, and remember the texts. */
-export const acceptDialogs = (page) => {
+/** Remember every message the app shows at the bottom of the page. Call it before the first goto. */
+export const watchMessages = async (page) => {
     const seen = [];
-    page.on('dialog', (d) => {
-        seen.push(d.message());
-        d.accept();
+    await page.exposeFunction('qaMessage', (text) => seen.push(text));
+    await page.addInitScript(() => {
+        let last;
+        new MutationObserver(() => {
+            const text = document.querySelector('.MuiSnackbar-root .MuiAlert-message')?.textContent;
+            if (text && text !== last) window.qaMessage(text);
+            last = text;
+        }).observe(document, { childList: true, subtree: true, characterData: true });
     });
     return seen;
 };
+/** Answer the app's question ("Delete ...?") with its red button. */
+export const agree = (page, action) =>
+    page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
 
 /** A page that rendered something: visible text and at least one element in the root. */
 export async function expectNotBlank(page) {

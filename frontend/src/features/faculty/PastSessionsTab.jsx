@@ -3,26 +3,26 @@ import {
     Box,
     Button,
     Chip,
-    FormControl,
-    IconButton,
-    InputAdornment,
-    InputLabel,
-    MenuItem,
     Paper,
-    Select,
     Table,
     TableBody,
     TableCell,
     TableContainer,
     TableHead,
     TableRow,
-    TextField,
-    Tooltip,
 } from '@mui/material';
-import { Download, Search as SearchIcon, Visibility } from '@mui/icons-material';
+import Download from '@mui/icons-material/Download';
+import Visibility from '@mui/icons-material/Visibility';
 import DateRangeFields from '../../components/common/DateRangeFields';
 import EmptyState from '../../components/common/EmptyState';
+import FilterSelect from '../../components/common/FilterSelect';
+import RowAction from '../../components/common/RowAction';
+import SearchField from '../../components/common/SearchField';
 import { formatDateTime, formatSession } from '../../utils/formatDateTime';
+import { sectionOptions } from '../../utils/sectionOptions';
+
+/** For the button names: "IT-A, 19/12/2026, 02:30 pm". */
+const nameOf = (item) => `${item.section_name}, ${formatSession(item.session_id)}`;
 
 const PastSessionsTab = ({
     sections,
@@ -41,7 +41,7 @@ const PastSessionsTab = ({
     }, [pastSessions, subjectFilter]);
 
     return (
-        <Paper sx={{ p: 3, borderRadius: '12px' }}>
+        <Paper sx={{ p: { xs: 2, md: 3 }, borderRadius: '12px' }}>
             <Box
                 sx={{
                     display: 'flex',
@@ -51,36 +51,19 @@ const PastSessionsTab = ({
                     alignItems: 'center',
                 }}
             >
-                <FormControl size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel shrink>Section</InputLabel>
-                    <Select
-                        displayEmpty
-                        notched
-                        value={historyFilters.section_id}
-                        label="Section"
-                        onChange={(e) => setHistoryFilters({ ...historyFilters, section_id: e.target.value })}
-                    >
-                        <MenuItem value="">All Sections</MenuItem>
-                        {sections.map((section) => (
-                            <MenuItem key={section.id} value={section.id}>
-                                {section.name}
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-                <TextField
+                <FilterSelect
+                    label="Section"
+                    all="All Sections"
+                    options={sectionOptions(sections)}
+                    value={historyFilters.section_id}
+                    onChange={(section_id) => setHistoryFilters({ ...historyFilters, section_id })}
+                    minWidth={200}
+                />
+                <SearchField
                     placeholder="Filter subject"
-                    size="small"
                     sx={{ minWidth: 180 }}
                     value={subjectFilter}
-                    onChange={(e) => setSubjectFilter(e.target.value)}
-                    InputProps={{
-                        startAdornment: (
-                            <InputAdornment position="start">
-                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            </InputAdornment>
-                        ),
-                    }}
+                    onChange={setSubjectFilter}
                 />
                 <DateRangeFields filters={historyFilters} onChange={setHistoryFilters} />
                 <Button
@@ -132,23 +115,19 @@ const PastSessionsTab = ({
                                         />
                                     </TableCell>
                                     <TableCell align="right">
-                                        <Tooltip title="View Logs">
-                                            <IconButton
-                                                size="small"
-                                                color="primary"
-                                                onClick={() => openHistorySessionLogs(sessionItem)}
-                                            >
-                                                <Visibility />
-                                            </IconButton>
-                                        </Tooltip>
-                                        <Tooltip title="Download CSV">
-                                            <IconButton
-                                                size="small"
-                                                onClick={() => downloadReport('csv', sessionItem.session_id)}
-                                            >
-                                                <Download />
-                                            </IconButton>
-                                        </Tooltip>
+                                        <RowAction
+                                            title="View Logs"
+                                            of={nameOf(sessionItem)}
+                                            icon={Visibility}
+                                            color="primary"
+                                            onClick={() => openHistorySessionLogs(sessionItem)}
+                                        />
+                                        <RowAction
+                                            title="Download CSV"
+                                            of={nameOf(sessionItem)}
+                                            icon={Download}
+                                            onClick={() => downloadReport('csv', sessionItem.session_id)}
+                                        />
                                     </TableCell>
                                 </TableRow>
                             ))}

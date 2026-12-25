@@ -9,7 +9,5 @@ export const errorText = (error, fallback) => {
     return status !== 422 && typeof data?.detail === 'string' ? data.detail : fallback;
 };
 
-export const alertError = (error, fallback) => {
-    const text = errorText(error, fallback);
-    if (text) alert(text);
-};
+/** Every technical error goes through here, so it can later be sent to a logging service in one place. */
+export const logError = (what, error) => console.error(what, error);

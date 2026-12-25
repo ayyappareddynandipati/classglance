@@ -224,14 +224,15 @@ backend/                       # the API: Python, FastAPI, SQLAlchemy and OpenCV
 frontend/src/                  # React frontend (Vite, Material UI)
 ├── App.jsx                    # routes (dashboards load on demand), role-protected pages
 ├── api/                       # axios client with JWT, read-only demo handling
-├── context/AuthContext.jsx    # multi-role and demo sessions
+├── context/                   # AuthContext (multi-role and demo sessions), FeedbackContext (messages, questions)
 ├── pages/                     # Landing, Login, Privacy, AdminDashboard, FacultyDashboard, StudentDashboard
-├── features/                  # tabs and dialogs per role (admin, faculty, student)
-├── components/                # layout (Navbar, PageHeader), common, PrivateRoute
-├── hooks/usePageTitle.js      # per-page browser titles
+├── features/                  # tabs, dialogs and hooks per role (admin, faculty, student);
+│                              # faculty/useLiveSession.js runs a live session
+├── components/                # layout (Navbar, PageHeader), common (shared cards, filters, buttons), PrivateRoute
+├── hooks/                     # shared hooks: page titles, dialogs, analytics and others
 ├── assets/fonts/              # Inter and IBM Plex Mono (woff2) with their licences
 ├── styles/                    # theme, global styles, font setup
-└── utils/                     # sessionManager, csvDownload, dateRange, fonts and other helpers
+└── utils/                     # sessionManager, faceBoxes, saveFile, dateRange, fonts and other helpers
 samples/                       # example import files for every upload
 tests/e2e/                     # Playwright end-to-end, responsive, security and accessibility tests;
                                # start-backend.mjs runs a throwaway local database
@@ -243,8 +244,12 @@ Other frontend commands: `npm run preview` serves the production build that `npm
 
 Backend tests use an in-memory SQLite database. Most stub the face service; `test_face_service.py` runs the real models on a photo from `test/`. The accuracy check is `python scripts/evaluate_faces.py`, run from `backend/`.
 
-## 12. Latest changes (24 December 2026)
+## 12. Latest changes (26 December 2026)
 
+- Messages and "Delete ...?" questions are shown in the app's own style and no longer freeze the page.
+- The two big dashboard files are split into small tabs, dialogs and hooks.
+- The session timer redraws only itself, and names on face boxes no longer cover each other.
+- Every row button says whose row it is, cards that can be clicked are real buttons, and a "Skip to content" link comes first on every page.
 - An approved leave is no longer counted as a class, so it cannot change anyone else's percentage.
 - Teachers get only the students of their own sections, and students cannot open the student list.
 - The demo's sample photo lists the students with roll number, Present and score, marked as a preview.

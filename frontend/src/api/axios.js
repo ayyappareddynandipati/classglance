@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_URL } from '../utils/apiUrl';
 import { READ_ONLY_DEMO_EVENT } from '../utils/demoData';
 import {
     clearDemoStorage,
@@ -43,8 +44,7 @@ const removeSessionForRole = (role) => {
 };
 
 const api = axios.create({
-    // Set VITE_API_URL to the deployed backend URL; defaults to the local FastAPI server
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    baseURL: API_URL,
 });
 
 api.interceptors.request.use(

@@ -52,6 +52,6 @@ describe('PrivateRoute', () => {
     it('shows a loading state while auth is restoring', () => {
         mockAuth({ loading: true });
         renderAt('/admin');
-        expect(screen.getByText('Loading...')).toBeInTheDocument();
+        expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
     });
 });

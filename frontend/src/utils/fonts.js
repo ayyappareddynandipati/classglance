@@ -1,4 +1,4 @@
-export const FONT_WAIT_MS = 1000;
+export const FONT_WAIT_MS = 300;
 
 const loads = (font) =>
     document.fonts.load(font).then(

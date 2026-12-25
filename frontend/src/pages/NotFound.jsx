@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Button, Container, Paper, Typography } from '@mui/material';
-import { ArrowBack, Home } from '@mui/icons-material';
+import ArrowBack from '@mui/icons-material/ArrowBack';
+import Home from '@mui/icons-material/Home';
 import BrandMark from '../components/common/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import usePageTitle from '../hooks/usePageTitle';
@@ -43,7 +44,11 @@ const NotFound = () => {
                     >
                         <BrandMark size={22} color="#1d4ed8" />
                         <Box>
-                            <Typography variant="h6" sx={{ fontWeight: 500, lineHeight: 1.1, fontSize: '1rem' }}>
+                            <Typography
+                                variant="h6"
+                                component="p"
+                                sx={{ fontWeight: 500, lineHeight: 1.1, fontSize: '1rem' }}
+                            >
                                 ClassGlance
                             </Typography>
                             <Typography
@@ -60,6 +65,8 @@ const NotFound = () => {
 
             <Box
                 component="main"
+                id="main"
+                tabIndex={-1}
                 sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2, py: 8 }}
             >
                 <Paper
@@ -85,7 +92,7 @@ const NotFound = () => {
                     >
                         404 Error
                     </Typography>
-                    <Typography variant="h4" sx={{ fontWeight: 600, mt: 1 }}>
+                    <Typography variant="h4" component="h1" sx={{ fontWeight: 600, mt: 1 }}>
                         Page not found
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, lineHeight: 1.6 }}>

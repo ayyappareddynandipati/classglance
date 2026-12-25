@@ -16,7 +16,7 @@ const EmptyState = ({ icon: Icon = InboxIcon, title = 'No data found', descripti
             }}
         >
             <Icon sx={{ fontSize: 36, color: 'text.disabled', mb: 1.5 }} />
-            <Typography variant="h6" color="text.primary" sx={{ fontWeight: 500, mb: 0.5 }}>
+            <Typography variant="h6" component="p" color="text.primary" sx={{ fontWeight: 500, mb: 0.5 }}>
                 {title}
             </Typography>
             {description && (

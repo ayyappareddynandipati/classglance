@@ -3,24 +3,21 @@ import {
     Box,
     Button,
     Chip,
-    FormControl,
-    InputAdornment,
-    InputLabel,
-    MenuItem,
     Paper,
-    Select,
     Table,
     TableBody,
     TableCell,
     TableContainer,
     TableHead,
     TableRow,
-    TextField,
     Typography,
 } from '@mui/material';
-import { Search as SearchIcon } from '@mui/icons-material';
 import EmptyState from '../../components/common/EmptyState';
+import FilterSelect from '../../components/common/FilterSelect';
+import SearchField from '../../components/common/SearchField';
 import { formatSession } from '../../utils/formatDateTime';
+
+const STATUSES = ['Pending', 'Approved', 'Rejected'].map((status) => ({ value: status, label: status }));
 
 const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
     const [searchQuery, setSearchQuery] = useState('');
@@ -50,7 +47,7 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
     const hasActiveFilter = Boolean(searchQuery || statusFilter);
 
     return (
-        <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
+        <Paper elevation={1} sx={{ p: { xs: 2, md: 3 }, borderRadius: '12px' }}>
             <Box
                 sx={{
                     display: 'flex',
@@ -61,39 +58,23 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                     mb: 3,
                 }}
             >
-                <Typography variant="h6" sx={{ fontWeight: 500 }}>
+                <Typography variant="h6" component="h2" sx={{ fontWeight: 500 }}>
                     Student Leave & Correction Requests
                 </Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
-                    <TextField
+                    <SearchField
                         placeholder="Search student or roll"
-                        size="small"
                         sx={{ minWidth: 210 }}
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        InputProps={{
-                            startAdornment: (
-                                <InputAdornment position="start">
-                                    <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                </InputAdornment>
-                            ),
-                        }}
+                        onChange={setSearchQuery}
                     />
-                    <FormControl size="small" sx={{ minWidth: 150 }}>
-                        <InputLabel shrink>Status</InputLabel>
-                        <Select
-                            displayEmpty
-                            notched
-                            value={statusFilter}
-                            label="Status"
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        >
-                            <MenuItem value="">All Statuses</MenuItem>
-                            <MenuItem value="Pending">Pending</MenuItem>
-                            <MenuItem value="Approved">Approved</MenuItem>
-                            <MenuItem value="Rejected">Rejected</MenuItem>
-                        </Select>
-                    </FormControl>
+                    <FilterSelect
+                        label="Status"
+                        all="All Statuses"
+                        options={STATUSES}
+                        value={statusFilter}
+                        onChange={setStatusFilter}
+                    />
                     <Button
                         size="small"
                         variant="outlined"
@@ -167,6 +148,7 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                                                     size="small"
                                                     variant="contained"
                                                     color="success"
+                                                    aria-label={`Approve request of ${req.student_name}`}
                                                     disabled={savingId !== null}
                                                     onClick={() => review(req.id, 'Approved')}
                                                 >
@@ -176,6 +158,7 @@ const RequestsTab = ({ requestsList, fetchRequests, handleReviewRequest }) => {
                                                     size="small"
                                                     variant="outlined"
                                                     color="error"
+                                                    aria-label={`Reject request of ${req.student_name}`}
                                                     disabled={savingId !== null}
                                                     onClick={() => review(req.id, 'Rejected')}
                                                 >

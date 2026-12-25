@@ -1,1892 +1,269 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { Box, Container, Paper, Tab, Tabs } from '@mui/material';
+import BarChart from '@mui/icons-material/BarChart';
+import Groups from '@mui/icons-material/Groups';
+import HistoryEdu from '@mui/icons-material/HistoryEdu';
+import PersonAdd from '@mui/icons-material/PersonAdd';
+import Schedule from '@mui/icons-material/Schedule';
+import School from '@mui/icons-material/School';
 import api from '../api/axios';
-import Webcam from 'react-webcam';
-import {
-    Box,
-    Button,
-    TextField,
-    Typography,
-    Container,
-    Table,
-    TableBody,
-    TableCell,
-    TableContainer,
-    TableHead,
-    TableRow,
-    Paper,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    Tabs,
-    Tab,
-    Select,
-    MenuItem,
-    FormControl,
-    InputLabel,
-    IconButton,
-    ToggleButtonGroup,
-    ToggleButton,
-    Chip,
-    Card,
-    CardContent,
-    InputAdornment,
-    Tooltip,
-    Alert,
-    Checkbox,
-    FormControlLabel,
-} from '@mui/material';
-import {
-    Delete as DeleteIcon,
-    Edit as EditIcon,
-    CameraAlt as CameraAltIcon,
-    Add as AddIcon,
-    Search as SearchIcon,
-    PersonAdd,
-    School,
-    Groups,
-    CloudUpload,
-    Visibility,
-    LockReset,
-    UploadFile,
-    BarChart,
-    FolderZip,
-    Schedule,
-    HistoryEdu,
-    FaceRetouchingNatural,
-} from '@mui/icons-material';
+import Loader from '../components/common/Loader';
+import StatCard from '../components/common/StatCard';
 import Navbar from '../components/layout/Navbar';
 import PageHeader from '../components/layout/PageHeader';
-import EmptyState from '../components/common/EmptyState';
-import Loader from '../components/common/Loader';
+import { useFeedback } from '../context/FeedbackContext';
 import AdminAnalyticsTab from '../features/admin/AnalyticsTab';
-import TimetableTab from '../features/admin/TimetableTab';
 import AuditLogTab from '../features/admin/AuditLogTab';
-import AddFacultyDialog from '../features/admin/AddFacultyDialog';
-import SectionPicker from '../features/admin/SectionPicker';
-import { DEFAULT_FACULTY_PASSWORD } from '../utils/facultyLogin';
-import AutoFaceCapture from '../features/admin/AutoFaceCapture';
-import BulkImportDialog from '../features/admin/BulkImportDialog';
-import { downloadCsvText } from '../utils/csvDownload';
-import StudentFormDialog from '../features/admin/StudentFormDialog';
-import SectionFormDialog from '../features/admin/SectionFormDialog';
-import ResetPasswordDialog from '../features/admin/ResetPasswordDialog';
-import { alertError } from '../utils/apiError';
-import { getLast30DaysRange } from '../utils/dateRange';
-import { DEFAULT_THRESHOLD, isValidThreshold } from '../utils/formRules';
+import FacultyTab from '../features/admin/FacultyTab';
+import ImportDialog from '../features/admin/ImportDialog';
+import SectionsTab from '../features/admin/SectionsTab';
+import StudentsTab from '../features/admin/StudentsTab';
+import TimetableTab from '../features/admin/TimetableTab';
+import { NO_FACULTY_FILTERS, NO_SECTION_FILTERS, NO_STUDENT_FILTERS, isEnrolled } from '../features/admin/filters';
+import useAnalytics from '../hooks/useAnalytics';
 import useAutoLoad from '../hooks/useAutoLoad';
+import useDialog from '../hooks/useDialog';
 import usePageTitle from '../hooks/usePageTitle';
+import { logError } from '../utils/apiError';
+import { getLast30DaysRange } from '../utils/dateRange';
 
-const BULK_IMPORT_META = {
-    students: {
-        title: 'Import Students (CSV / Excel)',
-        endpoint: '/students/import',
-        sampleFilename: 'students_template.csv',
-        sampleCsv: 'name,roll_number,email,section\nDavid Leota,CS24001,david.leota@example.com,3rd Year - CSE - A\n',
-        errorMessage: 'Failed to import students',
-    },
-    sections: {
-        title: 'Import Sections (CSV / Excel)',
-        endpoint: '/sections/import',
-        sampleFilename: 'sections_template.csv',
-        sampleCsv: 'year,branch,section\n3rd Year,CSE,A\n3rd Year,CSE,B\n',
-        errorMessage: 'Failed to import sections',
-    },
-    faculty: {
-        title: 'Import Faculty (CSV / Excel)',
-        endpoint: '/users/import',
-        sampleFilename: 'faculty_template.csv',
-        sampleCsv:
-            'username,full_name,password,email,sections\nprof_sharma,Dr. Rajesh Sharma,Faculty@123,sharma@example.com,3rd Year - CSE - A\nprof_mehta,Prof. Priya Mehta,,mehta@example.com,"3rd Year - CSE - A, 3rd Year - CSE - B"\n',
-        errorMessage: 'Failed to import faculty',
-    },
-    timetable: {
-        title: 'Import Timetable (CSV / Excel)',
-        endpoint: '/timetable/import',
-        sampleFilename: 'timetable_template.csv',
-        sampleCsv:
-            'section,faculty,subject,day_of_week,start_time,end_time\n3rd Year - CSE - A,prof_sharma,Data Structures,Monday,09:00,10:00\n',
-        errorMessage: 'Failed to import timetable slots',
-    },
+const STUDENTS = 0;
+const SECTIONS = 1;
+const FACULTY = 2;
+const ANALYTICS = 3;
+const TIMETABLE = 4;
+const AUDIT = 5;
+
+const TABS = [
+    { label: 'Students', icon: PersonAdd },
+    { label: 'Sections', icon: School },
+    { label: 'Faculty', icon: Groups },
+    { label: 'Analytics', icon: BarChart },
+    { label: 'Timetable', icon: Schedule },
+    { label: 'Audit Log', icon: HistoryEdu },
+];
+
+/** Puts the list from `url` into `setList`. The old list stays when loading fails. */
+const loadInto = async (url, setList) => {
+    try {
+        const res = await api.get(url);
+        setList(res.data || []);
+    } catch (error) {
+        logError(`Failed to load ${url}`, error);
+    }
 };
 
+const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/**
+ * Loads the lists that several tabs share and shows the tabs. The work of each tab is in features/admin.
+ * The filters are kept here, so they are still set after a visit to another tab.
+ */
 const AdminDashboard = () => {
     usePageTitle('Admin dashboard');
-    const [tabValue, setTabValue] = useState(0);
+    const { confirm, notify, notifyError } = useFeedback();
+    const [activeTab, setActiveTab] = useState(STUDENTS);
     const [loading, setLoading] = useState(true);
-
-    // Students state
     const [students, setStudents] = useState([]);
-    const [filteredStudents, setFilteredStudents] = useState([]);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [studentSectionFilter, setStudentSectionFilter] = useState('');
-    const [studentStatusFilter, setStudentStatusFilter] = useState('');
-    const [studentForm, setStudentForm] = useState(null); // {} = add, a student = edit, null = closed
-    const [enrollOpen, setEnrollOpen] = useState(false);
-    const [selectedStudent, setSelectedStudent] = useState(null);
-    const [files, setFiles] = useState([]);
-    const [isEnrolling, setIsEnrolling] = useState(false);
-
-    // Sections state
     const [sections, setSections] = useState([]);
-    const [filteredSections, setFilteredSections] = useState([]);
-    const [sectionSearchQuery, setSectionSearchQuery] = useState('');
-    const [sectionYearFilter, setSectionYearFilter] = useState('');
-    const [sectionBranchFilter, setSectionBranchFilter] = useState('');
-    const [sectionForm, setSectionForm] = useState(null); // {} = add, a section = edit, null = closed
-
-    // Faculty state
-    const [faculty, setFaculty] = useState([]);
-    const [filteredFaculty, setFilteredFaculty] = useState([]);
-    const [facultySearchQuery, setFacultySearchQuery] = useState('');
-    const [facultySectionFilter, setFacultySectionFilter] = useState('');
-    const [facultyOpen, setFacultyOpen] = useState(false);
-    const [takenUsernames, setTakenUsernames] = useState([]);
-    const [assignSectionsOpen, setAssignSectionsOpen] = useState(false);
-    const [assignTarget, setAssignTarget] = useState({ id: null, username: '', section_ids: [] });
-    const [isAssigning, setIsAssigning] = useState(false);
-
-    // Bulk import state
-    const [bulkImportTarget, setBulkImportTarget] = useState(null);
-    const [importFile, setImportFile] = useState(null);
-    const [importSectionId, setImportSectionId] = useState('');
-    const [importAcademicYear, setImportAcademicYear] = useState('');
-    const [importDefaultPassword, setImportDefaultPassword] = useState('');
-    const [importResult, setImportResult] = useState(null);
-    const [isImporting, setIsImporting] = useState(false);
-
-    // Enrolment quality feedback & replace state
-    const [replaceEmbeddings, setReplaceEmbeddings] = useState(false);
-    const [enrollResults, setEnrollResults] = useState([]);
-
-    // Analytics state
-    const [analyticsData, setAnalyticsData] = useState({ threshold: 75, students: [], defaulters_count: 0 });
-    const [analyticsSectionId, setAnalyticsSectionId] = useState('');
-    const [analyticsThreshold, setAnalyticsThreshold] = useState(DEFAULT_THRESHOLD);
-    const [isSendingAlerts, setIsSendingAlerts] = useState(false);
-
-    // Bulk ZIP face enrolment state
-    const [zipOpen, setZipOpen] = useState(false);
-    const [zipFile, setZipFile] = useState(null);
-    const [zipReplace, setZipReplace] = useState(false);
-    const [zipResult, setZipResult] = useState(null);
-    const [isZipEnrolling, setIsZipEnrolling] = useState(false);
-
-    // Timetable state
+    const [users, setUsers] = useState([]);
     const [timetableSlots, setTimetableSlots] = useState([]);
-
-    // Audit Log state
     const [auditLogs, setAuditLogs] = useState([]);
-    const [auditFilters, setAuditFilters] = useState(() => ({
-        action: '',
-        search: '',
-        ...getLast30DaysRange(),
-    }));
 
-    // Password reset state
-    const [resetTarget, setResetTarget] = useState(null); // { userId, label } while the dialog is open
+    const [studentFilters, setStudentFilters] = useState(NO_STUDENT_FILTERS);
+    const [sectionFilters, setSectionFilters] = useState(NO_SECTION_FILTERS);
+    const [facultyFilters, setFacultyFilters] = useState(NO_FACULTY_FILTERS);
+    const [auditFilters, setAuditFilters] = useState(() => ({ action: '', search: '', ...getLast30DaysRange() }));
 
-    // Section Student View state
-    const [viewStudentsDialogOpen, setViewStudentsDialogOpen] = useState(false);
-    const [viewStudentsList, setViewStudentsList] = useState([]);
-    const [selectedSectionName, setSelectedSectionName] = useState('');
+    const analytics = useAnalytics({ active: activeTab === ANALYTICS });
+    const importer = useDialog();
 
-    // Webcam enrollment state
-    const [enrollMode, setEnrollMode] = useState('auto');
-    const [capturedImages, setCapturedImages] = useState([]);
-    const webcamRef = useRef(null);
+    const reload = {
+        students: () => loadInto('/students/', setStudents),
+        sections: () => loadInto('/sections/', setSections),
+        faculty: () => loadInto('/users/', setUsers),
+        timetable: () => loadInto('/timetable/', setTimetableSlots),
+    };
 
     useEffect(() => {
-        const init = async () => {
-            setLoading(true);
-            await Promise.all([fetchStudents(), fetchSections(), fetchFaculty()]);
+        const load = async () => {
+            await Promise.all([
+                loadInto('/students/', setStudents),
+                loadInto('/sections/', setSections),
+                loadInto('/users/', setUsers),
+            ]);
             setLoading(false);
         };
-        init();
+        load();
     }, []);
 
-    useEffect(() => {
-        const q = searchQuery.toLowerCase();
-        const filtered = students.filter((student) => {
-            const matchesSearch =
-                student.name.toLowerCase().includes(q) || student.roll_number.toLowerCase().includes(q);
-            const matchesSection = !studentSectionFilter || Number(student.section_id) === Number(studentSectionFilter);
-            const isEnrolled = (student.embeddings?.length || 0) > 0;
-            const matchesStatus =
-                !studentStatusFilter ||
-                (studentStatusFilter === 'enrolled' && isEnrolled) ||
-                (studentStatusFilter === 'pending' && !isEnrolled);
-            return matchesSearch && matchesSection && matchesStatus;
-        });
-        setFilteredStudents(filtered);
-    }, [searchQuery, studentSectionFilter, studentStatusFilter, students]);
-
-    useEffect(() => {
-        const q = sectionSearchQuery.toLowerCase();
-        const filtered = sections.filter((section) => {
-            const matchesSearch =
-                section.name.toLowerCase().includes(q) ||
-                (section.academic_year || '').toLowerCase().includes(q) ||
-                (section.branch || '').toLowerCase().includes(q) ||
-                (section.section_code || '').toLowerCase().includes(q);
-            const matchesYear = !sectionYearFilter || section.academic_year === sectionYearFilter;
-            const matchesBranch = !sectionBranchFilter || section.branch === sectionBranchFilter;
-            return matchesSearch && matchesYear && matchesBranch;
-        });
-        setFilteredSections(filtered);
-    }, [sectionSearchQuery, sectionYearFilter, sectionBranchFilter, sections]);
-
-    useEffect(() => {
-        const q = facultySearchQuery.toLowerCase();
-        const filtered = faculty.filter((f) => {
-            const matchesSearch = f.username.toLowerCase().includes(q) || (f.full_name || '').toLowerCase().includes(q);
-            const matchesSection =
-                !facultySectionFilter ||
-                (facultySectionFilter === 'none'
-                    ? (f.section_ids?.length || 0) === 0
-                    : (f.section_ids || []).includes(Number(facultySectionFilter)));
-            return matchesSearch && matchesSection;
-        });
-        setFilteredFaculty(filtered);
-    }, [facultySearchQuery, facultySectionFilter, faculty]);
-
-    const fetchFaculty = async () => {
-        try {
-            const res = await api.get('/users/');
-            setTakenUsernames(res.data.map((u) => u.username));
-            const facultyList = res.data.filter((u) => u.role === 'faculty');
-            setFaculty(facultyList);
-            setFilteredFaculty(facultyList);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
-    const fetchStudents = async () => {
-        try {
-            const res = await api.get('/students/');
-            setStudents(res.data);
-            setFilteredStudents(res.data);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
-    const fetchSections = async () => {
-        try {
-            const res = await api.get('/sections/');
-            setSections(res.data);
-            setFilteredSections(res.data);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
-    const [credentialsDialog, setCredentialsDialog] = useState(false);
-    const [studentCredentials, setStudentCredentials] = useState(null);
-
-    const handleStudentSaved = (data, isNew) => {
-        setStudentForm(null);
-        if (isNew) {
-            setStudentCredentials(data);
-            setCredentialsDialog(true);
-        } else {
-            alert('Student updated successfully');
-        }
-        fetchStudents();
-    };
-
-    const handleEnroll = async () => {
-        const formData = new FormData();
-        formData.append('replace', String(replaceEmbeddings));
-
-        if (enrollMode === 'upload') {
-            if (!files.length) {
-                alert('Please select files');
-                return;
-            }
-            for (let i = 0; i < files.length; i++) {
-                formData.append('files', files[i]);
-            }
-        } else {
-            if (capturedImages.length === 0) {
-                alert('Please capture at least one image');
-                return;
-            }
-            for (let i = 0; i < capturedImages.length; i++) {
-                const blob = await fetch(capturedImages[i]).then((res) => res.blob());
-                formData.append('files', blob, `capture_${i}.jpg`);
-            }
-        }
-
-        try {
-            setIsEnrolling(true);
-            const res = await api.post(`/students/${selectedStudent}/enroll`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            const results = res.data?.results || [];
-            setEnrollResults(results);
-            fetchStudents();
-
-            const enrolledCount = res.data?.enrolled_count ?? results.filter((r) => r.status === 'enrolled').length;
-            const totalFiles = res.data?.total_files ?? results.length;
-
-            if (enrolledCount > 0 && enrolledCount === totalFiles) {
-                alert(res.data?.message || 'Enrollment successful');
-                setEnrollOpen(false);
-                setFiles([]);
-                setCapturedImages([]);
-                setEnrollResults([]);
-                setReplaceEmbeddings(false);
-                setEnrollMode('auto');
-            }
-        } catch (error) {
-            alertError(error, 'Enrollment failed');
-        } finally {
-            setIsEnrolling(false);
-        }
-    };
-
-    const handleClearEmbeddings = async () => {
-        if (!selectedStudent) return;
-        if (!window.confirm('Clear all enrolled face data for this student?')) return;
-        try {
-            setIsEnrolling(true);
-            const res = await api.delete(`/students/${selectedStudent}/embeddings`);
-            alert(res.data?.message || 'Cleared face data');
-            setEnrollResults([]);
-            fetchStudents();
-        } catch (error) {
-            alertError(error, 'Failed to clear face data');
-        } finally {
-            setIsEnrolling(false);
-        }
-    };
-
-    const openBulkImport = (target) => {
-        setImportResult(null);
-        setImportFile(null);
-        setImportSectionId('');
-        setImportAcademicYear('');
-        setImportDefaultPassword(DEFAULT_FACULTY_PASSWORD);
-        setBulkImportTarget(target);
-    };
-
-    const handleBulkImport = async () => {
-        const meta = BULK_IMPORT_META[bulkImportTarget];
-        if (!meta) return;
-        if (!importFile) {
-            alert('Please select a CSV or Excel file');
-            return;
-        }
-        const formData = new FormData();
-        formData.append('file', importFile);
-        if (bulkImportTarget === 'students' && importSectionId) {
-            formData.append('section_id', importSectionId);
-        }
-        if (bulkImportTarget === 'sections' && importAcademicYear.trim()) {
-            formData.append('academic_year', importAcademicYear.trim());
-        }
-        if (bulkImportTarget === 'faculty' && importDefaultPassword.trim()) {
-            formData.append('default_password', importDefaultPassword.trim());
-        }
-        try {
-            setIsImporting(true);
-            const res = await api.post(meta.endpoint, formData);
-            setImportResult(res.data);
-            if (bulkImportTarget === 'students') fetchStudents();
-            if (bulkImportTarget === 'sections') fetchSections();
-            if (bulkImportTarget === 'faculty') fetchFaculty();
-            if (bulkImportTarget === 'timetable') fetchTimetable();
-        } catch (error) {
-            alertError(error, meta.errorMessage);
-        } finally {
-            setIsImporting(false);
-        }
-    };
-
-    const downloadImportedFacultyCredentials = () => {
-        const rows = importResult?.created || [];
-        if (!rows.length) return;
-        const lines = [
-            'username,full_name,role,email,sections,password',
-            ...rows.map((u) =>
-                [
-                    u.username,
-                    `"${u.full_name || ''}"`,
-                    u.role,
-                    u.email || '',
-                    `"${(u.sections || []).join(', ') || 'No sections'}"`,
-                    `"${u.password || ''}"`,
-                ].join(','),
-            ),
-        ];
-        downloadCsvText('imported_faculty_credentials.csv', lines.join('\n'));
-    };
-
-    const downloadSampleExcel = async () => {
-        if (!bulkImportTarget) return;
-        try {
-            const res = await api.get('/students/import-template', {
-                params: { target: bulkImportTarget },
-                responseType: 'blob',
-            });
-            const url = window.URL.createObjectURL(new Blob([res.data]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `${bulkImportTarget}_template.xlsx`);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-        } catch (error) {
-            alertError(error, 'Failed to download Excel template');
-        }
-    };
-
-    const fetchAnalytics = async (params, isLatest) => {
-        try {
-            const res = await api.get('/attendance/analytics', { params });
-            if (isLatest()) setAnalyticsData(res.data);
-        } catch (err) {
-            console.error('Failed to fetch analytics', err);
-        }
-    };
     useAutoLoad({
-        active: tabValue === 3 && isValidThreshold(analyticsThreshold),
-        filters: { threshold: Number(analyticsThreshold), section_id: analyticsSectionId || undefined },
-        typed: 'threshold',
-        load: fetchAnalytics,
+        active: activeTab === AUDIT,
+        filters: auditFilters,
+        typed: 'search',
+        load: async (filters, isLatest) => {
+            try {
+                const search = filters.search.trim();
+                const params = Object.fromEntries(Object.entries({ ...filters, search }).filter(([, value]) => value));
+                const res = await api.get('/audit-logs/', { params });
+                if (isLatest()) setAuditLogs(res.data || []);
+            } catch (error) {
+                logError('Failed to fetch audit logs', error);
+            }
+        },
     });
 
-    const handleSendLowAttendanceAlerts = async () => {
-        if (!analyticsSectionId) {
-            alert('Select a section first to send low-attendance alerts.');
-            return;
-        }
+    const handleDeleteStudent = async (student) => {
+        const agreed = await confirm({
+            title: `Delete ${student.name}?`,
+            text: 'Are you sure you want to delete this student? This action cannot be undone.',
+            action: 'Delete student',
+        });
+        if (!agreed) return;
         try {
-            setIsSendingAlerts(true);
-            const res = await api.post('/attendance/alerts/low-attendance', {
-                section_id: Number(analyticsSectionId),
-                threshold: Number(analyticsThreshold),
-            });
-            alert(res.data?.message || 'Alerts sent');
+            await api.delete(`/students/${student.id}`);
+            notify('Student deleted successfully');
+            reload.students();
         } catch (error) {
-            alertError(error, 'Failed to send alerts');
-        } finally {
-            setIsSendingAlerts(false);
-        }
-    };
-
-    const downloadAnalyticsCsv = () => {
-        const rows = analyticsData.students || [];
-        const headers = ['Name', 'Roll Number', 'Section', 'Sessions', 'Present', 'Late', 'Attendance %'];
-        const lines = [
-            headers.join(','),
-            ...rows.map((r) =>
-                [
-                    `"${r.name}"`,
-                    r.roll_number,
-                    `"${r.section_name}"`,
-                    r.total_sessions,
-                    r.present_count,
-                    r.late_count,
-                    r.attendance_percentage,
-                ].join(','),
-            ),
-        ];
-        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', 'attendance_analytics.csv');
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-    };
-
-    const downloadRegisterExcel = async () => {
-        if (!analyticsSectionId) {
-            alert('Select a section first to export the register.');
-            return;
-        }
-        try {
-            const res = await api.get('/attendance/register', {
-                params: { section_id: analyticsSectionId, format: 'excel' },
-                responseType: 'blob',
-            });
-            const url = window.URL.createObjectURL(new Blob([res.data]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `register_section_${analyticsSectionId}.xlsx`);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-        } catch (error) {
-            alertError(error, 'No sessions found to export');
-        }
-    };
-
-    const handleBulkZipEnroll = async () => {
-        if (!zipFile) {
-            alert('Please select a .zip archive');
-            return;
-        }
-        const formData = new FormData();
-        formData.append('file', zipFile);
-        formData.append('replace', String(zipReplace));
-        try {
-            setIsZipEnrolling(true);
-            const res = await api.post('/students/enroll-zip', formData);
-            setZipResult(res.data);
-            fetchStudents();
-        } catch (error) {
-            alertError(error, 'Bulk ZIP enrolment failed');
-        } finally {
-            setIsZipEnrolling(false);
-        }
-    };
-
-    const fetchTimetable = async () => {
-        try {
-            const res = await api.get('/timetable/');
-            setTimetableSlots(res.data || []);
-        } catch (error) {
-            console.error('Failed to fetch timetable', error);
+            notifyError(error, 'Failed to delete student');
         }
     };
 
     const handleDeleteTimetableSlot = async (slotId) => {
         try {
             await api.delete(`/timetable/${slotId}`);
-            fetchTimetable();
+            reload.timetable();
         } catch (error) {
-            alertError(error, 'Failed to delete slot');
+            notifyError(error, 'Failed to delete slot');
         }
     };
 
-    const fetchAuditLogs = async (filters, isLatest) => {
-        try {
-            const params = {};
-            if (filters.action) params.action = filters.action;
-            if (filters.search?.trim()) params.search = filters.search.trim();
-            if (filters.start_date) params.start_date = filters.start_date;
-            if (filters.end_date) params.end_date = filters.end_date;
-            const res = await api.get('/audit-logs/', { params });
-            if (isLatest()) setAuditLogs(res.data || []);
-        } catch (error) {
-            console.error('Failed to fetch audit logs', error);
-        }
-    };
-    useAutoLoad({ active: tabValue === 5, filters: auditFilters, typed: 'search', load: fetchAuditLogs });
+    if (loading) return <Loader fullScreen />;
 
-    const captureImage = () => {
-        if (webcamRef.current) {
-            const imageSrc = webcamRef.current.getScreenshot();
-            if (imageSrc) {
-                setCapturedImages([...capturedImages, imageSrc]);
-            }
-        }
-    };
-
-    const removeCapturedImage = (index) => {
-        setCapturedImages(capturedImages.filter((_, i) => i !== index));
-    };
-
-    const handleDeleteSection = async (sectionId) => {
-        if (!window.confirm('Are you sure you want to delete this section?')) return;
-        try {
-            await api.delete(`/sections/${sectionId}`);
-            fetchSections();
-        } catch (error) {
-            alertError(error, 'Failed to delete section');
-        }
-    };
-
-    const handleDeleteStudent = async (studentId) => {
-        if (!window.confirm('Are you sure you want to delete this student? This action cannot be undone.'))
-            return false;
-        try {
-            await api.delete(`/students/${studentId}`);
-            alert('Student deleted successfully');
-            fetchStudents();
-            return true;
-        } catch (error) {
-            alertError(error, 'Failed to delete student');
-            return false;
-        }
-    };
-
-    const openAssignSectionsDialog = (fac) => {
-        setAssignTarget({
-            id: fac.id,
-            username: fac.username,
-            section_ids: fac.section_ids || [],
-        });
-        setAssignSectionsOpen(true);
-    };
-
-    const handleSaveFacultySections = async () => {
-        setIsAssigning(true);
-        try {
-            await api.put(`/users/${assignTarget.id}/sections`, {
-                section_ids: assignTarget.section_ids || [],
-            });
-            setAssignSectionsOpen(false);
-            fetchFaculty();
-        } catch (error) {
-            alertError(error, 'Failed to update faculty sections');
-        } finally {
-            setIsAssigning(false);
-        }
-    };
-
-    const handleDeleteFaculty = async (userId) => {
-        if (!window.confirm('Are you sure you want to delete this faculty member?')) return;
-        try {
-            await api.delete(`/users/${userId}`);
-            alert('Faculty deleted successfully');
-            fetchFaculty();
-        } catch (error) {
-            alertError(error, 'Failed to delete faculty');
-        }
-    };
-
-    const handleViewStudents = (section) => {
-        const sectionStudents = students.filter((s) => s.section_id === section.id);
-        setViewStudentsList(sectionStudents);
-        setSelectedSectionName(section.name);
-        setViewStudentsDialogOpen(true);
-    };
-
-    if (loading) {
-        return <Loader fullScreen />;
-    }
-
-    const enrolledCount = students.filter((s) => s.embeddings?.length > 0).length;
-    const pendingCount = students.length - enrolledCount;
-    const sectionYearOptions = Array.from(new Set(sections.map((s) => s.academic_year).filter(Boolean)));
-    const sectionBranchOptions = Array.from(new Set(sections.map((s) => s.branch).filter(Boolean)));
+    const faculty = users.filter((user) => user.role === 'faculty');
+    const enrolledCount = students.filter(isEnrolled).length;
 
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'background.default' }}>
             <Navbar title="Admin Dashboard" />
 
-            <PageHeader
-                title="Administration"
-                subtitle="Manage students, sections, face enrolments, and faculty access"
-            />
+            <main id="main" tabIndex={-1}>
+                <PageHeader
+                    title="Administration"
+                    subtitle="Manage students, sections, face enrolments, and faculty access"
+                />
 
-            <Container maxWidth="xl" sx={{ py: 4 }}>
-                {/* Stats Cards */}
-                <Box
-                    sx={{
-                        display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-                        gap: 2.5,
-                        mb: 3,
-                    }}
-                >
-                    <Card>
-                        <CardContent sx={{ p: 3 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                                Total Students
-                            </Typography>
-                            <Typography
-                                variant="h3"
-                                sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
-                            >
-                                {students.length}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                                Across {sections.length} {sections.length === 1 ? 'section' : 'sections'}
-                            </Typography>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent sx={{ p: 3 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                                Enrolled Faces
-                            </Typography>
-                            <Typography
-                                variant="h3"
-                                sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'primary.main' }}
-                            >
-                                {enrolledCount}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                                {pendingCount} pending enrolment
-                            </Typography>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent sx={{ p: 3 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                                Faculty Accounts
-                            </Typography>
-                            <Typography
-                                variant="h3"
-                                sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
-                            >
-                                {faculty.length}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                                {sections.length} active {sections.length === 1 ? 'section' : 'sections'}
-                            </Typography>
-                        </CardContent>
-                    </Card>
-                </Box>
-
-                {/* Tabs */}
-                <Paper elevation={1} sx={{ mb: 3, borderRadius: '12px' }}>
-                    <Tabs
-                        value={tabValue}
-                        onChange={(e, newValue) => {
-                            setTabValue(newValue);
-                            if (newValue === 4) fetchTimetable();
-                        }}
-                        variant="scrollable"
-                        scrollButtons="auto"
+                <Container maxWidth="xl" sx={{ py: { xs: 2, md: 4 } }}>
+                    <Box
                         sx={{
-                            borderBottom: 1,
-                            borderColor: 'divider',
-                            px: 1,
+                            display: 'grid',
+                            gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, 1fr)' },
+                            gap: { xs: 1.5, sm: 2.5 },
+                            mb: 3,
                         }}
                     >
-                        <Tab label="Students" icon={<PersonAdd sx={{ fontSize: 18 }} />} iconPosition="start" />
-                        <Tab label="Sections" icon={<School sx={{ fontSize: 18 }} />} iconPosition="start" />
-                        <Tab label="Faculty" icon={<Groups sx={{ fontSize: 18 }} />} iconPosition="start" />
-                        <Tab label="Analytics" icon={<BarChart sx={{ fontSize: 18 }} />} iconPosition="start" />
-                        <Tab label="Timetable" icon={<Schedule sx={{ fontSize: 18 }} />} iconPosition="start" />
-                        <Tab label="Audit Log" icon={<HistoryEdu sx={{ fontSize: 18 }} />} iconPosition="start" />
-                    </Tabs>
-                </Paper>
-
-                {/* Students Tab */}
-                {tabValue === 0 && (
-                    <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 2,
-                                mb: 3,
-                            }}
-                        >
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                                <TextField
-                                    placeholder="Search students"
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    size="small"
-                                    sx={{ width: 240 }}
-                                    InputProps={{
-                                        startAdornment: (
-                                            <InputAdornment position="start">
-                                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                            </InputAdornment>
-                                        ),
-                                    }}
-                                />
-                                <FormControl size="small" sx={{ minWidth: 180 }}>
-                                    <InputLabel id="admin-section-label" shrink>
-                                        Section
-                                    </InputLabel>
-                                    <Select
-                                        labelId="admin-section-label"
-                                        displayEmpty
-                                        notched
-                                        value={studentSectionFilter}
-                                        label="Section"
-                                        onChange={(e) => setStudentSectionFilter(e.target.value)}
-                                    >
-                                        <MenuItem value="">All Sections</MenuItem>
-                                        {sections.map((section) => (
-                                            <MenuItem key={section.id} value={section.id}>
-                                                {section.name}
-                                            </MenuItem>
-                                        ))}
-                                    </Select>
-                                </FormControl>
-                                <FormControl size="small" sx={{ minWidth: 150 }}>
-                                    <InputLabel id="admin-face-status-label" shrink>
-                                        Face Status
-                                    </InputLabel>
-                                    <Select
-                                        labelId="admin-face-status-label"
-                                        displayEmpty
-                                        notched
-                                        value={studentStatusFilter}
-                                        label="Face Status"
-                                        onChange={(e) => setStudentStatusFilter(e.target.value)}
-                                    >
-                                        <MenuItem value="">All Statuses</MenuItem>
-                                        <MenuItem value="enrolled">Enrolled</MenuItem>
-                                        <MenuItem value="pending">Pending</MenuItem>
-                                    </Select>
-                                </FormControl>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={() => {
-                                        setSearchQuery('');
-                                        setStudentSectionFilter('');
-                                        setStudentStatusFilter('');
-                                    }}
-                                >
-                                    Reset
-                                </Button>
-                            </Box>
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<UploadFile sx={{ fontSize: 18 }} />}
-                                    onClick={() => openBulkImport('students')}
-                                >
-                                    Import CSV / Excel
-                                </Button>
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<FolderZip sx={{ fontSize: 18 }} />}
-                                    onClick={() => {
-                                        setZipResult(null);
-                                        setZipFile(null);
-                                        setZipOpen(true);
-                                    }}
-                                >
-                                    Bulk Face ZIP
-                                </Button>
-                                <Button
-                                    variant="contained"
-                                    startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-                                    onClick={() => setStudentForm({})}
-                                >
-                                    Add Student
-                                </Button>
-                            </Box>
-                        </Box>
-
-                        {filteredStudents.length === 0 ? (
-                            <EmptyState
-                                title="No students found"
-                                description="Get started by adding your first student"
-                                action={
-                                    <Button
-                                        variant="contained"
-                                        startIcon={<AddIcon />}
-                                        onClick={() => setStudentForm({})}
-                                    >
-                                        Add Student
-                                    </Button>
-                                }
-                            />
-                        ) : (
-                            <TableContainer>
-                                <Table>
-                                    <TableHead>
-                                        <TableRow>
-                                            <TableCell sx={{ fontWeight: 600 }}>Name</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Roll Number</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Section</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 600 }}>
-                                                Actions
-                                            </TableCell>
-                                        </TableRow>
-                                    </TableHead>
-                                    <TableBody>
-                                        {filteredStudents.map((student) => (
-                                            <TableRow key={student.id} hover>
-                                                <TableCell>{student.name}</TableCell>
-                                                <TableCell>{student.roll_number}</TableCell>
-                                                <TableCell>
-                                                    {sections.find((s) => s.id === student.section_id)?.name || 'N/A'}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Chip
-                                                        label={student.embeddings?.length > 0 ? 'Enrolled' : 'Pending'}
-                                                        size="small"
-                                                        color={student.embeddings?.length > 0 ? 'success' : 'default'}
-                                                    />
-                                                </TableCell>
-                                                <TableCell align="right">
-                                                    <Tooltip title="Enroll Face">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="primary"
-                                                            onClick={() => {
-                                                                setSelectedStudent(student.id);
-                                                                setEnrollOpen(true);
-                                                            }}
-                                                        >
-                                                            <CameraAltIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip title="Edit Student Info">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="primary"
-                                                            onClick={() => setStudentForm(student)}
-                                                        >
-                                                            <EditIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    {student.user_id && (
-                                                        <Tooltip title="Reset Password">
-                                                            <IconButton
-                                                                size="small"
-                                                                color="warning"
-                                                                onClick={() =>
-                                                                    setResetTarget({
-                                                                        userId: student.user_id,
-                                                                        label: `${student.name} (${student.roll_number})`,
-                                                                    })
-                                                                }
-                                                            >
-                                                                <LockReset />
-                                                            </IconButton>
-                                                        </Tooltip>
-                                                    )}
-                                                    <Tooltip title="Delete Student">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="error"
-                                                            onClick={() => handleDeleteStudent(student.id)}
-                                                        >
-                                                            <DeleteIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </TableContainer>
-                        )}
-                    </Paper>
-                )}
-
-                {/* Sections Tab */}
-                {tabValue === 1 && (
-                    <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 2,
-                                mb: 3,
-                            }}
-                        >
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                                <TextField
-                                    placeholder="Search sections"
-                                    value={sectionSearchQuery}
-                                    onChange={(e) => setSectionSearchQuery(e.target.value)}
-                                    size="small"
-                                    sx={{ width: 240 }}
-                                    InputProps={{
-                                        startAdornment: (
-                                            <InputAdornment position="start">
-                                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                            </InputAdornment>
-                                        ),
-                                    }}
-                                />
-                                <FormControl size="small" sx={{ minWidth: 140 }}>
-                                    <InputLabel id="admin-year-label" shrink>
-                                        Year
-                                    </InputLabel>
-                                    <Select
-                                        labelId="admin-year-label"
-                                        displayEmpty
-                                        notched
-                                        value={sectionYearFilter}
-                                        label="Year"
-                                        onChange={(e) => setSectionYearFilter(e.target.value)}
-                                    >
-                                        <MenuItem value="">All Years</MenuItem>
-                                        {sectionYearOptions.map((yr) => (
-                                            <MenuItem key={yr} value={yr}>
-                                                {yr}
-                                            </MenuItem>
-                                        ))}
-                                    </Select>
-                                </FormControl>
-                                <FormControl size="small" sx={{ minWidth: 140 }}>
-                                    <InputLabel id="admin-branch-label" shrink>
-                                        Branch
-                                    </InputLabel>
-                                    <Select
-                                        labelId="admin-branch-label"
-                                        displayEmpty
-                                        notched
-                                        value={sectionBranchFilter}
-                                        label="Branch"
-                                        onChange={(e) => setSectionBranchFilter(e.target.value)}
-                                    >
-                                        <MenuItem value="">All Branches</MenuItem>
-                                        {sectionBranchOptions.map((br) => (
-                                            <MenuItem key={br} value={br}>
-                                                {br}
-                                            </MenuItem>
-                                        ))}
-                                    </Select>
-                                </FormControl>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={() => {
-                                        setSectionSearchQuery('');
-                                        setSectionYearFilter('');
-                                        setSectionBranchFilter('');
-                                    }}
-                                >
-                                    Reset
-                                </Button>
-                            </Box>
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<UploadFile sx={{ fontSize: 18 }} />}
-                                    onClick={() => openBulkImport('sections')}
-                                >
-                                    Import CSV / Excel
-                                </Button>
-                                <Button
-                                    variant="contained"
-                                    startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-                                    onClick={() => setSectionForm({})}
-                                >
-                                    Add Section
-                                </Button>
-                            </Box>
-                        </Box>
-
-                        {filteredSections.length === 0 ? (
-                            <EmptyState
-                                icon={School}
-                                title="No sections found"
-                                description="Create your first section to organize students"
-                                action={
-                                    <Button
-                                        variant="contained"
-                                        startIcon={<AddIcon />}
-                                        onClick={() => setSectionForm({})}
-                                    >
-                                        Add Section
-                                    </Button>
-                                }
-                            />
-                        ) : (
-                            <TableContainer>
-                                <Table>
-                                    <TableHead>
-                                        <TableRow>
-                                            <TableCell sx={{ fontWeight: 600 }}>Section Name</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Year</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Branch</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Section</TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 600 }}>
-                                                Actions
-                                            </TableCell>
-                                        </TableRow>
-                                    </TableHead>
-                                    <TableBody>
-                                        {filteredSections.map((section) => (
-                                            <TableRow key={section.id} hover>
-                                                <TableCell>{section.name}</TableCell>
-                                                <TableCell>{section.academic_year}</TableCell>
-                                                <TableCell>{section.branch || '—'}</TableCell>
-                                                <TableCell>{section.section_code || '—'}</TableCell>
-                                                <TableCell align="right">
-                                                    <Tooltip title="View Students">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="info"
-                                                            onClick={() => handleViewStudents(section)}
-                                                        >
-                                                            <Visibility />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip title="Edit">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="primary"
-                                                            onClick={() => setSectionForm(section)}
-                                                        >
-                                                            <EditIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip title="Delete">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="error"
-                                                            onClick={() => handleDeleteSection(section.id)}
-                                                        >
-                                                            <DeleteIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </TableContainer>
-                        )}
-                    </Paper>
-                )}
-
-                {/* Faculty Tab */}
-                {tabValue === 2 && (
-                    <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 2,
-                                mb: 3,
-                            }}
-                        >
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                                <TextField
-                                    placeholder="Search faculty"
-                                    value={facultySearchQuery}
-                                    onChange={(e) => setFacultySearchQuery(e.target.value)}
-                                    size="small"
-                                    sx={{ width: 240 }}
-                                    InputProps={{
-                                        startAdornment: (
-                                            <InputAdornment position="start">
-                                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                            </InputAdornment>
-                                        ),
-                                    }}
-                                />
-                                <FormControl size="small" sx={{ minWidth: 200 }}>
-                                    <InputLabel id="admin-assigned-section-label" shrink>
-                                        Assigned Section
-                                    </InputLabel>
-                                    <Select
-                                        labelId="admin-assigned-section-label"
-                                        displayEmpty
-                                        notched
-                                        value={facultySectionFilter}
-                                        label="Assigned Section"
-                                        onChange={(e) => setFacultySectionFilter(e.target.value)}
-                                    >
-                                        <MenuItem value="">All Sections</MenuItem>
-                                        <MenuItem value="none">No sections assigned</MenuItem>
-                                        {sections.map((section) => (
-                                            <MenuItem key={section.id} value={section.id}>
-                                                {section.name}
-                                            </MenuItem>
-                                        ))}
-                                    </Select>
-                                </FormControl>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={() => {
-                                        setFacultySearchQuery('');
-                                        setFacultySectionFilter('');
-                                    }}
-                                >
-                                    Reset
-                                </Button>
-                            </Box>
-                            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<UploadFile sx={{ fontSize: 18 }} />}
-                                    onClick={() => openBulkImport('faculty')}
-                                >
-                                    Import CSV / Excel
-                                </Button>
-                                <Button
-                                    variant="contained"
-                                    startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-                                    onClick={() => setFacultyOpen(true)}
-                                >
-                                    Add Faculty
-                                </Button>
-                            </Box>
-                        </Box>
-
-                        {filteredFaculty.length === 0 ? (
-                            <EmptyState
-                                icon={Groups}
-                                title="No faculty found"
-                                description="Add faculty members to the system"
-                                action={
-                                    <Button
-                                        variant="contained"
-                                        startIcon={<AddIcon />}
-                                        onClick={() => setFacultyOpen(true)}
-                                    >
-                                        Add Faculty
-                                    </Button>
-                                }
-                            />
-                        ) : (
-                            <TableContainer>
-                                <Table>
-                                    <TableHead>
-                                        <TableRow>
-                                            <TableCell sx={{ fontWeight: 600 }}>Name</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Username</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Role</TableCell>
-                                            <TableCell sx={{ fontWeight: 600 }}>Assigned Sections</TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 600 }}>
-                                                Actions
-                                            </TableCell>
-                                        </TableRow>
-                                    </TableHead>
-                                    <TableBody>
-                                        {filteredFaculty.map((fac) => (
-                                            <TableRow key={fac.id} hover>
-                                                <TableCell>{fac.full_name || '—'}</TableCell>
-                                                <TableCell>{fac.username}</TableCell>
-                                                <TableCell>
-                                                    <Chip label="Faculty" size="small" color="primary" />
-                                                </TableCell>
-                                                <TableCell>
-                                                    {fac.section_ids?.length > 0 ? (
-                                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                                                            {fac.section_ids.map((sid) => (
-                                                                <Chip
-                                                                    key={sid}
-                                                                    size="small"
-                                                                    variant="outlined"
-                                                                    label={
-                                                                        sections.find((s) => s.id === sid)?.name ||
-                                                                        `Section ${sid}`
-                                                                    }
-                                                                />
-                                                            ))}
-                                                        </Box>
-                                                    ) : (
-                                                        <Chip
-                                                            label="No sections"
-                                                            size="small"
-                                                            color="warning"
-                                                            variant="outlined"
-                                                        />
-                                                    )}
-                                                </TableCell>
-                                                <TableCell align="right">
-                                                    <Tooltip title="Assign Sections">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="primary"
-                                                            onClick={() => openAssignSectionsDialog(fac)}
-                                                        >
-                                                            <School />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip title="Reset Password">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="warning"
-                                                            onClick={() =>
-                                                                setResetTarget({ userId: fac.id, label: fac.username })
-                                                            }
-                                                        >
-                                                            <LockReset />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip title="Delete">
-                                                        <IconButton
-                                                            size="small"
-                                                            color="error"
-                                                            onClick={() => handleDeleteFaculty(fac.id)}
-                                                        >
-                                                            <DeleteIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </TableContainer>
-                        )}
-                    </Paper>
-                )}
-
-                {/* Analytics Tab */}
-                {tabValue === 3 && (
-                    <AdminAnalyticsTab
-                        sections={sections}
-                        analyticsData={analyticsData}
-                        analyticsSectionId={analyticsSectionId}
-                        setAnalyticsSectionId={setAnalyticsSectionId}
-                        analyticsThreshold={analyticsThreshold}
-                        setAnalyticsThreshold={setAnalyticsThreshold}
-                        downloadAnalyticsCsv={downloadAnalyticsCsv}
-                        downloadRegisterExcel={downloadRegisterExcel}
-                        handleSendLowAttendanceAlerts={handleSendLowAttendanceAlerts}
-                        isSendingAlerts={isSendingAlerts}
-                    />
-                )}
-
-                {/* Timetable Tab */}
-                {tabValue === 4 && (
-                    <TimetableTab
-                        sections={sections}
-                        faculty={faculty}
-                        timetableSlots={timetableSlots}
-                        onSlotCreated={fetchTimetable}
-                        handleDeleteTimetableSlot={handleDeleteTimetableSlot}
-                        onOpenImport={() => openBulkImport('timetable')}
-                    />
-                )}
-
-                {/* Audit Log Tab */}
-                {tabValue === 5 && (
-                    <AuditLogTab auditLogs={auditLogs} auditFilters={auditFilters} setAuditFilters={setAuditFilters} />
-                )}
-            </Container>
-
-            {/* Bulk ZIP Face Enrolment Dialog */}
-            <Dialog open={zipOpen} onClose={() => !isZipEnrolling && setZipOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 500 }}>Bulk Face Enrolment (ZIP)</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                        <Alert severity="info">
-                            Upload a <strong>.zip</strong> containing photos named by roll number (e.g.{' '}
-                            <code>CS24012.jpg</code> or <code>CS24012/front.jpg</code>).
-                        </Alert>
-                        <Button component="label" variant="outlined" size="small">
-                            Choose ZIP File
-                            <input
-                                type="file"
-                                hidden
-                                accept=".zip"
-                                onChange={(e) => setZipFile(e.target.files?.[0] || null)}
-                            />
-                        </Button>
-                        {zipFile && (
-                            <Typography variant="caption" color="text.secondary">
-                                Selected: {zipFile.name}
-                            </Typography>
-                        )}
-                        <FormControlLabel
-                            control={
-                                <Checkbox checked={zipReplace} onChange={(e) => setZipReplace(e.target.checked)} />
-                            }
-                            label="Replace existing face embeddings for matched students"
+                        <StatCard
+                            label="Total Students"
+                            value={students.length}
+                            caption={`Across ${plural(sections.length, 'section')}`}
                         />
-                        {zipResult && (
-                            <Alert severity={zipResult.enrolled_images > 0 ? 'success' : 'warning'}>
-                                {zipResult.message}
-                                {zipResult.errors?.length > 0 && (
-                                    <Box sx={{ mt: 1, fontSize: '0.75rem' }}>
-                                        {zipResult.errors.slice(0, 5).map((err, i) => (
-                                            <div key={i}>{err}</div>
-                                        ))}
-                                    </Box>
-                                )}
-                            </Alert>
-                        )}
+                        <StatCard
+                            label="Enrolled Faces"
+                            value={enrolledCount}
+                            color="primary.main"
+                            caption={`${students.length - enrolledCount} pending enrolment`}
+                        />
+                        <StatCard
+                            label="Faculty Accounts"
+                            value={faculty.length}
+                            caption={plural(sections.length, 'active section')}
+                        />
                     </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2 }}>
-                    <Button onClick={() => setZipOpen(false)} disabled={isZipEnrolling}>
-                        Close
-                    </Button>
-                    <Button variant="contained" onClick={handleBulkZipEnroll} disabled={isZipEnrolling || !zipFile}>
-                        {isZipEnrolling ? 'Enrolling...' : 'Upload & Enrol'}
-                    </Button>
-                </DialogActions>
-            </Dialog>
 
-            {/* Shared Bulk CSV / Excel Import Dialog */}
-            <BulkImportDialog
-                open={Boolean(bulkImportTarget)}
-                onClose={() => setBulkImportTarget(null)}
-                title={BULK_IMPORT_META[bulkImportTarget]?.title || 'Import CSV / Excel'}
-                description={
-                    bulkImportTarget === 'sections' ? (
-                        <>
-                            Upload a <code>.csv</code> or <code>.xlsx</code> file with columns <strong>year</strong>,{' '}
-                            <strong>branch</strong>, and <strong>section</strong> (or <strong>name</strong> +{' '}
-                            <strong>academic_year</strong>). Combined names like <code>3rd Year - CSE - A</code> are
-                            generated automatically.
-                        </>
-                    ) : bulkImportTarget === 'faculty' ? (
-                        <>
-                            Upload a <code>.csv</code> or <code>.xlsx</code> file with column <strong>username</strong>,
-                            plus optional <strong>full_name</strong>, <strong>password</strong>, <strong>email</strong>,
-                            and comma-separated <strong>sections</strong> (<code>all</code> = every section, blank =
-                            none). If password is empty, faculty get the default below. Admin rows get an auto-generated
-                            password.
-                        </>
-                    ) : bulkImportTarget === 'timetable' ? (
-                        <>
-                            Upload a <code>.csv</code> or <code>.xlsx</code> file with columns <strong>section</strong>,{' '}
-                            <strong>subject</strong>, <strong>day_of_week</strong>, <strong>start_time</strong>,{' '}
-                            <strong>end_time</strong>, and optional <strong>faculty</strong>.
-                        </>
-                    ) : (
-                        <>
-                            Upload a <code>.csv</code> or <code>.xlsx</code> file with columns <strong>name</strong>,{' '}
-                            <strong>roll_number</strong>, optional <strong>email</strong>, and <strong>section</strong>{' '}
-                            (or pick a default section below).
-                        </>
-                    )
-                }
-                sampleCsvFilename={BULK_IMPORT_META[bulkImportTarget]?.sampleFilename}
-                sampleCsvContent={BULK_IMPORT_META[bulkImportTarget]?.sampleCsv}
-                onDownloadExcel={downloadSampleExcel}
-                file={importFile}
-                onFileChange={setImportFile}
-                isImporting={isImporting}
-                onSubmit={handleBulkImport}
-                result={importResult}
-                extraResultAction={
-                    bulkImportTarget === 'faculty' && importResult?.created?.length > 0 ? (
-                        <Button size="small" variant="outlined" onClick={downloadImportedFacultyCredentials}>
-                            Download Faculty Credentials CSV
-                        </Button>
-                    ) : null
-                }
-                extraFields={
-                    bulkImportTarget === 'students' ? (
-                        <FormControl fullWidth size="small">
-                            <InputLabel id="admin-default-section-optional-label">
-                                Default Section (Optional)
-                            </InputLabel>
-                            <Select
-                                labelId="admin-default-section-optional-label"
-                                value={importSectionId}
-                                label="Default Section (Optional)"
-                                onChange={(e) => setImportSectionId(e.target.value)}
-                            >
-                                <MenuItem value="">Use file column</MenuItem>
-                                {sections.map((section) => (
-                                    <MenuItem key={section.id} value={section.id}>
-                                        {section.name}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
-                    ) : bulkImportTarget === 'sections' ? (
-                        <TextField
-                            label="Default Academic Year (Optional)"
-                            size="small"
-                            placeholder="e.g. 2026-2027"
-                            fullWidth
-                            value={importAcademicYear}
-                            onChange={(e) => setImportAcademicYear(e.target.value)}
-                        />
-                    ) : bulkImportTarget === 'faculty' ? (
-                        <TextField
-                            label="Default Password for Blank Rows (Optional)"
-                            size="small"
-                            autoComplete="off"
-                            placeholder="Leave empty to auto-generate per faculty"
-                            fullWidth
-                            value={importDefaultPassword}
-                            onChange={(e) => setImportDefaultPassword(e.target.value)}
-                        />
-                    ) : null
-                }
-            />
-
-            <StudentFormDialog
-                student={studentForm}
-                sections={sections}
-                onClose={() => setStudentForm(null)}
-                onSaved={handleStudentSaved}
-            />
-
-            {/* Enroll Dialog */}
-            <Dialog
-                open={enrollOpen}
-                onClose={() => {
-                    if (isEnrolling) return;
-                    setEnrollOpen(false);
-                    setCapturedImages([]);
-                    setFiles([]);
-                    setEnrollResults([]);
-                    setReplaceEmbeddings(false);
-                }}
-                maxWidth="md"
-                fullWidth
-            >
-                <DialogTitle sx={{ fontWeight: 600 }}>Enroll Student Face</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ pt: 2 }}>
-                        {isEnrolling && enrollMode !== 'auto' && (
-                            <Alert severity="info" sx={{ mb: 2 }}>
-                                Please wait, face enrollment is processing...
-                            </Alert>
-                        )}
-
-                        <ToggleButtonGroup
-                            value={enrollMode}
-                            exclusive
-                            onChange={(e, newMode) => {
-                                if (newMode) setEnrollMode(newMode);
+                    <Paper elevation={1} sx={{ mb: 3, borderRadius: '12px' }}>
+                        <Tabs
+                            value={activeTab}
+                            onChange={(_event, tab) => {
+                                setActiveTab(tab);
+                                if (tab === TIMETABLE) reload.timetable();
                             }}
-                            sx={{ mb: 3 }}
-                            fullWidth
-                            disabled={isEnrolling}
+                            variant="scrollable"
+                            scrollButtons="auto"
+                            sx={{ borderBottom: 1, borderColor: 'divider', px: 1 }}
                         >
-                            <ToggleButton value="auto">
-                                <FaceRetouchingNatural sx={{ mr: 1 }} />
-                                Automatic
-                            </ToggleButton>
-                            <ToggleButton value="upload">
-                                <CloudUpload sx={{ mr: 1 }} />
-                                Upload Files
-                            </ToggleButton>
-                            <ToggleButton value="webcam">
-                                <CameraAltIcon sx={{ mr: 1 }} />
-                                Webcam Capture
-                            </ToggleButton>
-                        </ToggleButtonGroup>
-
-                        {enrollMode === 'auto' ? (
-                            <AutoFaceCapture
-                                studentId={selectedStudent}
-                                studentName={students.find((s) => s.id === selectedStudent)?.name}
-                                replace={replaceEmbeddings}
-                                onBusyChange={setIsEnrolling}
-                                onSaved={fetchStudents}
-                            />
-                        ) : enrollMode === 'upload' ? (
-                            <Box
-                                sx={{
-                                    border: '2px dashed',
-                                    borderColor: 'divider',
-                                    borderRadius: 2,
-                                    p: 4,
-                                    textAlign: 'center',
-                                    backgroundColor: 'background.default',
-                                }}
-                            >
-                                <CloudUpload sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                                    Select multiple images of the student's face
-                                </Typography>
-                                <input
-                                    type="file"
-                                    multiple
-                                    accept="image/*"
-                                    onChange={(e) => setFiles(e.target.files)}
-                                    disabled={isEnrolling}
-                                    style={{ display: 'none' }}
-                                    id="file-upload"
+                            {TABS.map(({ label, icon: Icon }) => (
+                                <Tab
+                                    key={label}
+                                    label={label}
+                                    icon={<Icon sx={{ fontSize: 18 }} />}
+                                    iconPosition="start"
                                 />
-                                <label htmlFor="file-upload">
-                                    <Button variant="outlined" component="span" disabled={isEnrolling}>
-                                        Choose Files
-                                    </Button>
-                                </label>
-                                {files.length > 0 && (
-                                    <Typography variant="caption" display="block" sx={{ mt: 2 }}>
-                                        {files.length} file(s) selected
-                                    </Typography>
-                                )}
-                            </Box>
-                        ) : (
-                            <Box>
-                                <Paper sx={{ p: 2, mb: 2, bgcolor: 'black', borderRadius: 2 }}>
-                                    <Webcam
-                                        ref={webcamRef}
-                                        audio={false}
-                                        screenshotFormat="image/jpeg"
-                                        width="100%"
-                                        videoConstraints={{ facingMode: 'user' }}
-                                        style={{ borderRadius: 8 }}
-                                    />
-                                </Paper>
-                                <Button
-                                    variant="contained"
-                                    startIcon={<CameraAltIcon />}
-                                    onClick={captureImage}
-                                    fullWidth
-                                    sx={{ mb: 2 }}
-                                    disabled={capturedImages.length >= 5 || isEnrolling}
-                                >
-                                    Capture Image ({capturedImages.length}/5)
-                                </Button>
-                                {capturedImages.length > 0 && (
-                                    <Box>
-                                        <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                                            Captured Images:
-                                        </Typography>
-                                        <Box
-                                            sx={{
-                                                display: 'grid',
-                                                gridTemplateColumns: 'repeat(3, 1fr)',
-                                                gap: 1.5,
-                                            }}
-                                        >
-                                            {capturedImages.map((img, index) => (
-                                                <Box key={index} sx={{ position: 'relative' }}>
-                                                    <img
-                                                        src={img}
-                                                        alt={`Capture ${index + 1}`}
-                                                        style={{ width: '100%', borderRadius: 8 }}
-                                                    />
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() => removeCapturedImage(index)}
-                                                        disabled={isEnrolling}
-                                                        sx={{
-                                                            position: 'absolute',
-                                                            top: 4,
-                                                            right: 4,
-                                                            bgcolor: 'background.paper',
-                                                            '&:hover': { bgcolor: 'error.main', color: 'white' },
-                                                        }}
-                                                    >
-                                                        <DeleteIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Box>
-                                            ))}
-                                        </Box>
-                                    </Box>
-                                )}
-                            </Box>
-                        )}
-                        <FormControlLabel
-                            sx={{ mt: 2 }}
-                            control={
-                                <Checkbox
-                                    checked={replaceEmbeddings}
-                                    onChange={(e) => setReplaceEmbeddings(e.target.checked)}
-                                    disabled={isEnrolling}
-                                />
-                            }
-                            label="Replace existing face embeddings"
-                        />
-                        {enrollResults.length > 0 && (
-                            <Box sx={{ mt: 2 }}>
-                                <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                                    Photo Processing Results
-                                </Typography>
-                                {enrollResults.map((res, idx) => (
-                                    <Alert
-                                        key={idx}
-                                        severity={res.status === 'enrolled' ? 'success' : 'warning'}
-                                        sx={{ mb: 1, py: 0.5 }}
-                                    >
-                                        {res.filename}: {res.status}
-                                        {res.face_width ? ` (${res.face_width} px)` : ''}
-                                    </Alert>
-                                ))}
-                            </Box>
-                        )}
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5, justifyContent: 'space-between' }}>
-                    <Button color="error" onClick={handleClearEmbeddings} disabled={isEnrolling}>
-                        Clear Face Data
-                    </Button>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                        <Button
-                            disabled={isEnrolling}
-                            onClick={() => {
-                                setEnrollOpen(false);
-                                setCapturedImages([]);
-                                setFiles([]);
-                                setEnrollResults([]);
-                            }}
-                        >
-                            {enrollMode === 'auto' ? 'Close' : 'Cancel'}
-                        </Button>
-                        {enrollMode !== 'auto' && (
-                            <Button variant="contained" onClick={handleEnroll} disabled={isEnrolling}>
-                                {isEnrolling ? 'Please wait...' : 'Enroll'}
-                            </Button>
-                        )}
-                    </Box>
-                </DialogActions>
-            </Dialog>
+                            ))}
+                        </Tabs>
+                    </Paper>
 
-            {/* Create Faculty Dialog */}
-            <AddFacultyDialog
-                open={facultyOpen}
-                onClose={() => setFacultyOpen(false)}
-                sections={sections}
-                takenUsernames={takenUsernames}
-                onCreated={fetchFaculty}
-            />
-
-            {/* Assign Faculty Sections Dialog */}
-            <Dialog open={assignSectionsOpen} onClose={() => setAssignSectionsOpen(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 600 }}>Assign Sections to {assignTarget.username}</DialogTitle>
-                <DialogContent>
-                    <Box sx={{ pt: 2 }}>
-                        <SectionPicker
+                    {activeTab === STUDENTS && (
+                        <StudentsTab
+                            students={students}
                             sections={sections}
-                            value={assignTarget.section_ids || []}
-                            onChange={(section_ids) => setAssignTarget({ ...assignTarget, section_ids })}
+                            filters={studentFilters}
+                            setFilters={setStudentFilters}
+                            onChanged={reload.students}
+                            onDelete={handleDeleteStudent}
+                            onOpenImport={() => importer.show('students')}
                         />
-                    </Box>
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button onClick={() => setAssignSectionsOpen(false)}>Cancel</Button>
-                    <Button variant="contained" onClick={handleSaveFacultySections} disabled={isAssigning}>
-                        Save Assignments
-                    </Button>
-                </DialogActions>
-            </Dialog>
+                    )}
+                    {activeTab === SECTIONS && (
+                        <SectionsTab
+                            sections={sections}
+                            students={students}
+                            filters={sectionFilters}
+                            setFilters={setSectionFilters}
+                            onChanged={reload.sections}
+                            onDeleteStudent={handleDeleteStudent}
+                            onOpenImport={() => importer.show('sections')}
+                        />
+                    )}
+                    {activeTab === FACULTY && (
+                        <FacultyTab
+                            faculty={faculty}
+                            takenUsernames={users.map((user) => user.username)}
+                            sections={sections}
+                            filters={facultyFilters}
+                            setFilters={setFacultyFilters}
+                            onChanged={reload.faculty}
+                            onOpenImport={() => importer.show('faculty')}
+                        />
+                    )}
+                    {activeTab === ANALYTICS && <AdminAnalyticsTab sections={sections} {...analytics} />}
+                    {activeTab === TIMETABLE && (
+                        <TimetableTab
+                            sections={sections}
+                            faculty={faculty}
+                            timetableSlots={timetableSlots}
+                            onSlotCreated={reload.timetable}
+                            handleDeleteTimetableSlot={handleDeleteTimetableSlot}
+                            onOpenImport={() => importer.show('timetable')}
+                        />
+                    )}
+                    {activeTab === AUDIT && (
+                        <AuditLogTab
+                            auditLogs={auditLogs}
+                            auditFilters={auditFilters}
+                            setAuditFilters={setAuditFilters}
+                        />
+                    )}
+                </Container>
+            </main>
 
-            <ResetPasswordDialog target={resetTarget} onClose={() => setResetTarget(null)} />
-
-            <SectionFormDialog
-                section={sectionForm}
-                onClose={() => setSectionForm(null)}
-                onSaved={() => {
-                    setSectionForm(null);
-                    fetchSections();
-                }}
+            <ImportDialog
+                key={importer.count}
+                open={importer.open}
+                target={importer.value}
+                sections={sections}
+                onClose={importer.hide}
+                onImported={(target) => reload[target]()}
             />
-
-            {/* View Students in Section Dialog */}
-            <Dialog
-                open={viewStudentsDialogOpen}
-                onClose={() => setViewStudentsDialogOpen(false)}
-                maxWidth="md"
-                fullWidth
-            >
-                <DialogTitle sx={{ fontWeight: 600 }}>Students in {selectedSectionName}</DialogTitle>
-                <DialogContent>
-                    {viewStudentsList.length === 0 ? (
-                        <EmptyState
-                            title="No students found"
-                            description="There are no students enrolled in this section yet."
-                        />
-                    ) : (
-                        <TableContainer component={Paper} elevation={0} variant="outlined" sx={{ mt: 2 }}>
-                            <Table size="small">
-                                <TableHead>
-                                    <TableRow>
-                                        <TableCell sx={{ fontWeight: 600 }}>Name</TableCell>
-                                        <TableCell sx={{ fontWeight: 600 }}>Roll Number</TableCell>
-                                        <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                                            Actions
-                                        </TableCell>
-                                    </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                    {viewStudentsList.map((student) => (
-                                        <TableRow key={student.id} hover>
-                                            <TableCell>{student.name}</TableCell>
-                                            <TableCell>{student.roll_number}</TableCell>
-                                            <TableCell>
-                                                <Chip
-                                                    label={student.embeddings?.length > 0 ? 'Enrolled' : 'Pending'}
-                                                    size="small"
-                                                    color={student.embeddings?.length > 0 ? 'success' : 'default'}
-                                                />
-                                            </TableCell>
-                                            <TableCell align="right">
-                                                <Tooltip title="Delete Student">
-                                                    <IconButton
-                                                        size="small"
-                                                        color="error"
-                                                        onClick={async () => {
-                                                            if (await handleDeleteStudent(student.id)) {
-                                                                setViewStudentsList((prev) =>
-                                                                    prev.filter((s) => s.id !== student.id),
-                                                                );
-                                                            }
-                                                        }}
-                                                    >
-                                                        <DeleteIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </TableContainer>
-                    )}
-                </DialogContent>
-                <DialogActions sx={{ p: 2 }}>
-                    <Button onClick={() => setViewStudentsDialogOpen(false)}>Close</Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Student Credentials Dialog */}
-            <Dialog open={credentialsDialog} onClose={() => setCredentialsDialog(false)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontWeight: 500, borderBottom: '1px solid', borderColor: 'divider' }}>
-                    Student Account Created
-                </DialogTitle>
-                <DialogContent sx={{ pt: 3 }}>
-                    {studentCredentials && (
-                        <Box sx={{ pt: 1 }}>
-                            <Alert severity="info" sx={{ mb: 2.5 }}>
-                                Share these credentials with the student. They must change their password on first
-                                login.
-                            </Alert>
-
-                            <Paper
-                                elevation={0}
-                                sx={{ p: 2.5, bgcolor: '#fafafa', border: '1px solid', borderColor: 'divider' }}
-                            >
-                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                    <Box>
-                                        <Typography variant="caption" color="text.secondary">
-                                            Student Name
-                                        </Typography>
-                                        <Typography variant="h6" sx={{ fontWeight: 500 }}>
-                                            {studentCredentials.name}
-                                        </Typography>
-                                    </Box>
-                                    <Box>
-                                        <Typography variant="caption" color="text.secondary">
-                                            Username
-                                        </Typography>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <Typography
-                                                variant="h6"
-                                                sx={{ fontWeight: 500, fontFamily: "'IBM Plex Mono', monospace" }}
-                                            >
-                                                {studentCredentials.username}
-                                            </Typography>
-                                            <Chip label="Username" size="small" variant="outlined" />
-                                        </Box>
-                                    </Box>
-                                    <Box>
-                                        <Typography variant="caption" color="text.secondary">
-                                            Initial Password
-                                        </Typography>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <Typography
-                                                variant="h6"
-                                                sx={{ fontWeight: 500, fontFamily: "'IBM Plex Mono', monospace" }}
-                                            >
-                                                {studentCredentials.initial_password}
-                                            </Typography>
-                                            <Chip label="Temporary" size="small" variant="outlined" />
-                                        </Box>
-                                    </Box>
-                                </Box>
-                            </Paper>
-                        </Box>
-                    )}
-                </DialogContent>
-                <DialogActions sx={{ p: 2.5 }}>
-                    <Button variant="contained" onClick={() => setCredentialsDialog(false)} fullWidth>
-                        Got it
-                    </Button>
-                </DialogActions>
-            </Dialog>
         </Box>
     );
 };

@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { acceptDialogs, loginAsAdmin, pick, row, signIn, tab, useDemo } from './helpers';
+import { loginAsAdmin, pick, row, signIn, tab, useDemo, watchMessages } from './helpers';
 
 test.use({ actionTimeout: 15_000 });
 
 test('real admin: imports sections and teachers, edits a section and resets a password', async ({ page, browser }) => {
     test.setTimeout(120_000);
-    const messages = acceptDialogs(page);
+    const messages = await watchMessages(page);
     await loginAsAdmin(page);
     const dialog = page.getByRole('dialog');
     const importFile = async (name, csv, result) => {
@@ -53,11 +53,10 @@ test('real admin: imports sections and teachers, edits a section and resets a pa
     await dialog.getByLabel(/^New Password/).fill('Reset-pass-9');
     await dialog.getByRole('button', { name: 'Reset Password' }).click();
     await expect(dialog).toBeHidden();
-    expect(messages.join()).toMatch(/password/i);
+    await expect.poll(() => messages.join()).toMatch(/password/i);
 
     const context = await browser.newContext();
     const teacher = await context.newPage();
-    acceptDialogs(teacher);
     await teacher.goto('/login');
     await teacher.getByLabel('Username').fill('im.teacher');
     await teacher.getByLabel(/^Password/).fill('Import@123');
@@ -70,7 +69,7 @@ test('real admin: imports sections and teachers, edits a section and resets a pa
 });
 
 test('demo: every report downloads with the class in it', async ({ page }) => {
-    const messages = acceptDialogs(page);
+    const messages = await watchMessages(page);
     const download = async (from, button, file) => {
         const waiting = from.waitForEvent('download');
         await button.click();

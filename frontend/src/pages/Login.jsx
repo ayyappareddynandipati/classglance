@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import {
@@ -18,7 +19,8 @@ import {
     DialogContent,
     DialogActions,
 } from '@mui/material';
-import { Visibility, VisibilityOff } from '@mui/icons-material';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import ChangePassword from '../components/ChangePassword';
 import BrandMark from '../components/common/BrandMark';
 import DemoRolePicker from '../components/common/DemoRolePicker';
@@ -67,6 +69,7 @@ const Login = () => {
     const otpLoading = otpRequest.saving || otpReset.saving;
     const otpError = (otpStep === 'request' ? otpRequest : otpReset).errors.form;
     const { user, login, logout } = useAuth();
+    const { notify } = useFeedback();
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
@@ -111,7 +114,7 @@ const Login = () => {
 
     const handlePasswordChangeSuccess = () => {
         setShowPasswordChange(false);
-        alert('Password changed successfully! Please login again with your new password.');
+        notify('Password changed successfully! Please login again with your new password.');
         logout();
         setUsername('');
         setPassword('');
@@ -168,7 +171,7 @@ const Login = () => {
                     new_password: otpForm.new_password,
                 });
                 setForgotOpen(false);
-                alert('Password reset successfully. Sign in with your new password.');
+                notify('Password reset successfully. Sign in with your new password.');
             },
             'Invalid or expired OTP',
         );
@@ -188,6 +191,9 @@ const Login = () => {
 
     return (
         <Box
+            component="main"
+            id="main"
+            tabIndex={-1}
             sx={{
                 minHeight: '100vh',
                 display: 'flex',
@@ -212,7 +218,7 @@ const Login = () => {
                 <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', gap: 3 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                         <BrandMark boxed />
-                        <Typography variant="h6" sx={{ fontWeight: 500, color: 'text.primary' }}>
+                        <Typography variant="h6" component="p" sx={{ fontWeight: 500, color: 'text.primary' }}>
                             ClassGlance
                         </Typography>
                     </Box>
@@ -220,6 +226,7 @@ const Login = () => {
                     <Box>
                         <Typography
                             variant="h1"
+                            component="p"
                             sx={{
                                 fontSize: '2.5rem',
                                 fontWeight: 500,
@@ -379,13 +386,17 @@ const Login = () => {
                     >
                         <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>
                             <BrandMark boxed />
-                            <Typography variant="h6" sx={{ fontWeight: 500 }}>
+                            <Typography variant="h6" component="p" sx={{ fontWeight: 500 }}>
                                 ClassGlance
                             </Typography>
                         </Box>
 
                         <Box sx={{ mb: 3 }}>
-                            <Typography variant="h3" sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}>
+                            <Typography
+                                variant="h3"
+                                component="h1"
+                                sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}
+                            >
                                 Sign in to ClassGlance
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
@@ -408,6 +419,7 @@ const Login = () => {
                         >
                             <TextField
                                 label="Username"
+                                autoComplete="username"
                                 variant="outlined"
                                 fullWidth
                                 required
@@ -424,6 +436,7 @@ const Login = () => {
 
                             <TextField
                                 label="Password"
+                                autoComplete="current-password"
                                 variant="outlined"
                                 type={showPassword ? 'text' : 'password'}
                                 fullWidth
@@ -436,23 +449,25 @@ const Login = () => {
                                 error={Boolean(missing.password)}
                                 helperText={missing.password}
                                 disabled={loading}
-                                InputProps={{
-                                    endAdornment: (
-                                        <InputAdornment position="end">
-                                            <IconButton
-                                                onClick={() => setShowPassword(!showPassword)}
-                                                edge="end"
-                                                disabled={loading}
-                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                            >
-                                                {showPassword ? (
-                                                    <VisibilityOff sx={{ fontSize: 18 }} />
-                                                ) : (
-                                                    <Visibility sx={{ fontSize: 18 }} />
-                                                )}
-                                            </IconButton>
-                                        </InputAdornment>
-                                    ),
+                                slotProps={{
+                                    input: {
+                                        endAdornment: (
+                                            <InputAdornment position="end">
+                                                <IconButton
+                                                    onClick={() => setShowPassword(!showPassword)}
+                                                    edge="end"
+                                                    disabled={loading}
+                                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                                >
+                                                    {showPassword ? (
+                                                        <VisibilityOff sx={{ fontSize: 18 }} />
+                                                    ) : (
+                                                        <Visibility sx={{ fontSize: 18 }} />
+                                                    )}
+                                                </IconButton>
+                                            </InputAdornment>
+                                        ),
+                                    },
                                 }}
                             />
 
@@ -497,15 +512,30 @@ const Login = () => {
                                     Enter your username and registered e-mail to receive a 6-digit OTP. If you do not
                                     have an e-mail on file, contact an administrator.
                                 </Typography>
-                                <TextField label="Username" {...bindOtp(otpRequest, 'username')} />
-                                <TextField label="Registered Email" type="email" {...bindOtp(otpRequest, 'email')} />
+                                <TextField
+                                    label="Username"
+                                    autoComplete="username"
+                                    {...bindOtp(otpRequest, 'username')}
+                                />
+                                <TextField
+                                    label="Registered Email"
+                                    type="email"
+                                    autoComplete="email"
+                                    {...bindOtp(otpRequest, 'email')}
+                                />
                             </>
                         ) : (
                             <>
-                                <TextField label="6-digit OTP" {...bindOtp(otpReset, 'otp')} />
+                                <TextField
+                                    label="6-digit OTP"
+                                    autoComplete="one-time-code"
+                                    slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+                                    {...bindOtp(otpReset, 'otp')}
+                                />
                                 <TextField
                                     label="New Password"
                                     type="password"
+                                    autoComplete="new-password"
                                     {...bindOtp(otpReset, 'new_password')}
                                 />
                             </>

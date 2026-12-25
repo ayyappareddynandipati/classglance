@@ -22,7 +22,7 @@ const SubjectSummaryCard = ({ subjectSummary }) => {
     return (
         <Paper elevation={1} sx={{ borderRadius: '12px', overflow: 'hidden', mb: 3 }}>
             <Box sx={{ p: 3, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography variant="h6" sx={{ fontWeight: 500 }}>
+                <Typography variant="h6" component="h2" sx={{ fontWeight: 500 }}>
                     Attendance by Subject
                 </Typography>
             </Box>

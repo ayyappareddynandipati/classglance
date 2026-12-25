@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../api/axios';
 import ChangePassword from '../components/ChangePassword';
+import FeedbackProvider from '../components/common/FeedbackProvider';
 import AddFacultyDialog from '../features/admin/AddFacultyDialog';
 import AdminDashboard from '../pages/AdminDashboard';
 
@@ -22,8 +23,6 @@ const READ_ONLY = refuse('This is a read-only demo.', 403, { readOnly: true });
 
 beforeEach(() => {
     vi.clearAllMocks();
-    window.alert = vi.fn();
-    window.confirm = vi.fn(() => true);
     api.get.mockImplementation(async (url) => {
         if (url === '/sections/') return { data: [{ id: 1, name: 'CSE-A', academic_year: '3rd Year' }] };
         if (url === '/students/') return { data: [STUDENT] };
@@ -38,7 +37,9 @@ beforeEach(() => {
 const openAdmin = async (tab, button) => {
     render(
         <MemoryRouter>
-            <AdminDashboard />
+            <FeedbackProvider>
+                <AdminDashboard />
+            </FeedbackProvider>
         </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole('tab', { name: tab }));
@@ -85,11 +86,11 @@ describe('Student form', () => {
         expect(await form.findByText('Student with this roll number already exists')).toBeInTheDocument();
         expect(form.getByLabelText('Roll Number *')).toBeInvalid();
         expect(form.getByLabelText('Student Name *')).toHaveValue('Ravi');
-        expect(window.alert).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('editing checks the same things', async () => {
-        const form = await openAdmin('Students', 'Edit Student Info');
+        const form = await openAdmin('Students', /^Edit Student Info/);
         type(form, 'Student Name *', '  ');
         press(form, 'Save Changes');
         expect(await form.findByText('Student name is required')).toBeInTheDocument();
@@ -106,18 +107,19 @@ describe('Student form', () => {
         await waitFor(() => expect(form.getByRole('button', { name: 'Create Student' })).toBeEnabled());
         expect(form.getByLabelText('Student Name *')).toHaveValue('Ravi');
         expect(screen.queryByText('Student Account Created')).not.toBeInTheDocument();
-        expect(window.alert).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 });
 
 it('a student stays in the section list when the delete was refused, and is asked about once', async () => {
     api.delete.mockRejectedValue(READ_ONLY);
-    const list = await openAdmin('Sections', 'View Students');
-    press(list, 'Delete Student');
-    await waitFor(() => expect(api.delete).toHaveBeenCalled());
-    expect(window.confirm).toHaveBeenCalledTimes(1);
+    const list = await openAdmin('Sections', /^View Students/);
+    press(list, /^Delete Student/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete student' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete student' })).not.toBeInTheDocument());
     expect(list.getByText('Asha')).toBeInTheDocument();
-    expect(window.alert).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('section form: year and name are required, a used name is shown under the field', async () => {
@@ -138,7 +140,7 @@ it('section form: year and name are required, a used name is shown under the fie
 });
 
 it('reset password: an empty password shows the error under the field', async () => {
-    const form = await openAdmin('Faculty', 'Reset Password');
+    const form = await openAdmin('Faculty', /^Reset Password/);
     press(form, 'Reset Password');
     expect(await form.findByText('Enter a new password')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
@@ -161,7 +163,6 @@ it('timetable: shows what is missing and a time clash next to the form', async (
     press(screen, 'Add Slot');
     expect(await screen.findByText(/This time clashes with CSE-A Maths/)).toBeInTheDocument();
     expect(screen.getByLabelText('Subject *')).toHaveValue('DBMS');
-    expect(window.alert).not.toHaveBeenCalled();
 });
 
 it('faculty form: shows a missing username, a wrong email and a used username under the fields', async () => {

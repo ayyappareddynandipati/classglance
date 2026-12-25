@@ -3,12 +3,7 @@ import {
     Box,
     Button,
     Chip,
-    FormControl,
-    InputAdornment,
-    InputLabel,
-    MenuItem,
     Paper,
-    Select,
     Table,
     TableBody,
     TableCell,
@@ -18,9 +13,18 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { Download, NotificationsActive, Search as SearchIcon } from '@mui/icons-material';
+import Download from '@mui/icons-material/Download';
+import NotificationsActive from '@mui/icons-material/NotificationsActive';
 import EmptyState from './EmptyState';
+import FilterSelect from './FilterSelect';
+import SearchField from './SearchField';
 import { DEFAULT_THRESHOLD, isValidThreshold } from '../../utils/formRules';
+import { sectionOptions } from '../../utils/sectionOptions';
+
+const STATUSES = [
+    { value: 'below', label: 'Below Target' },
+    { value: 'on_track', label: 'On Track' },
+];
 
 /** Shared Attendance Analytics tab used by both Admin and Faculty dashboards. */
 const AnalyticsView = ({
@@ -58,7 +62,7 @@ const AnalyticsView = ({
     const thresholdOk = isValidThreshold(analyticsThreshold);
 
     return (
-        <Paper elevation={1} sx={{ p: 3, borderRadius: '12px' }}>
+        <Paper elevation={1} sx={{ p: { xs: 2, md: 3 }, borderRadius: '12px' }}>
             <Box
                 sx={{
                     display: 'flex',
@@ -70,29 +74,20 @@ const AnalyticsView = ({
                 }}
             >
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
-                    <FormControl size="small" sx={{ minWidth: 200 }}>
-                        <InputLabel shrink={allowAllSections}>Section</InputLabel>
-                        <Select
-                            displayEmpty={allowAllSections}
-                            notched={allowAllSections}
-                            value={analyticsSectionId}
-                            label="Section"
-                            onChange={(e) => setAnalyticsSectionId(e.target.value)}
-                        >
-                            {allowAllSections && <MenuItem value="">All Sections</MenuItem>}
-                            {sections.map((section) => (
-                                <MenuItem key={section.id} value={section.id}>
-                                    {section.name}
-                                </MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
+                    <FilterSelect
+                        label="Section"
+                        all={allowAllSections ? 'All Sections' : undefined}
+                        options={sectionOptions(sections)}
+                        value={analyticsSectionId}
+                        onChange={setAnalyticsSectionId}
+                        minWidth={200}
+                    />
                     <TextField
                         label="Threshold %"
                         type="number"
                         size="small"
                         sx={{ width: 120 }}
-                        inputProps={{ min: 1, max: 100 }}
+                        slotProps={{ htmlInput: { min: 1, max: 100 } }}
                         error={!thresholdOk}
                         value={analyticsThreshold}
                         onChange={(e) => setAnalyticsThreshold(e.target.value)}
@@ -135,34 +130,20 @@ const AnalyticsView = ({
             </Box>
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 3, alignItems: 'center' }}>
-                <TextField
+                <SearchField
                     placeholder="Search student or roll"
-                    size="small"
                     sx={{ minWidth: 220 }}
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    InputProps={{
-                        startAdornment: (
-                            <InputAdornment position="start">
-                                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            </InputAdornment>
-                        ),
-                    }}
+                    onChange={setSearchQuery}
                 />
-                <FormControl size="small" sx={{ minWidth: 165 }}>
-                    <InputLabel shrink>Status</InputLabel>
-                    <Select
-                        displayEmpty
-                        notched
-                        value={statusFilter}
-                        label="Status"
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                    >
-                        <MenuItem value="">All Students</MenuItem>
-                        <MenuItem value="below">Below Target</MenuItem>
-                        <MenuItem value="on_track">On Track</MenuItem>
-                    </Select>
-                </FormControl>
+                <FilterSelect
+                    label="Status"
+                    all="All Students"
+                    options={STATUSES}
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    minWidth={165}
+                />
                 <Button
                     size="small"
                     variant="outlined"

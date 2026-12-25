@@ -13,6 +13,7 @@ import {
     Typography,
 } from '@mui/material';
 import api from '../../api/axios';
+import { useFeedback } from '../../context/FeedbackContext';
 import useFormSave from '../../hooks/useFormSave';
 import useLastValue from '../../hooks/useLastValue';
 import { required } from '../../utils/formRules';
@@ -21,6 +22,7 @@ const RULES = { new_password: required('Enter a new password') };
 const SERVER_FIELDS = [[/password/i, 'new_password']];
 
 const ResetPasswordForm = ({ target, onClose }) => {
+    const { notify } = useFeedback();
     const [form, setForm] = useState({ new_password: '', force_first_login: true });
     const { errors, saving, save, fieldProps, clearError } = useFormSave(RULES, SERVER_FIELDS);
 
@@ -30,7 +32,7 @@ const ResetPasswordForm = ({ target, onClose }) => {
             async () => {
                 await api.post(`/users/${target.userId}/reset-password`, form);
                 onClose();
-                alert(`Password reset successfully for ${target.label}`);
+                notify(`Password reset successfully for ${target.label}`);
             },
             'Failed to reset the password',
         );
@@ -47,6 +49,7 @@ const ResetPasswordForm = ({ target, onClose }) => {
                     <TextField
                         label="New Password"
                         type="password"
+                        autoComplete="new-password"
                         required
                         fullWidth
                         value={form.new_password}

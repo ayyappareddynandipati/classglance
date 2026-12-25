@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import Loader from './common/Loader';
 import { useAuth } from '../context/AuthContext';
 
 const PrivateRoute = ({ roles }) => {
@@ -13,11 +14,11 @@ const PrivateRoute = ({ roles }) => {
         }
     }, [matchedRole, user?.role, switchRole]);
 
-    if (loading) return <div>Loading...</div>;
+    if (loading) return <Loader fullScreen />;
     if (requiredRoles.length > 0 && !matchedRole) return <Navigate to="/login" replace />;
     // The first password is still in use: the login page asks for a new one (the backend refuses everything else).
     if (matchedRole && sessions?.[matchedRole]?.first_login) return <Navigate to="/login" replace />;
-    if (requiredRoles.length > 0 && matchedRole && !user) return <div>Loading...</div>;
+    if (requiredRoles.length > 0 && matchedRole && !user) return <Loader fullScreen />;
     if (!user && requiredRoles.length === 0) return <Navigate to="/login" replace />;
 
     return <Outlet />;
